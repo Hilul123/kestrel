@@ -1,0 +1,2 @@
+rootProject.name = 'kestrel'
+include 'core'

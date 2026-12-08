@@ -1,0 +1,8 @@
+// Kestrel: a hot-loading mod loader layer for NeoForge.
+// The NeoForge integration module (M2) will need ModDevGradle and Java 25;
+// the core module is plain Java and builds anywhere.
+subprojects {
+    group = 'dev.kestrel'
+    version = '0.1.0-SNAPSHOT'
+    repositories { mavenCentral() }
+}

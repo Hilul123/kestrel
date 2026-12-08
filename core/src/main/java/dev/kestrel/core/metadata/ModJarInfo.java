@@ -1,0 +1,29 @@
+package dev.kestrel.core.metadata;
+
+import java.nio.file.Path;
+import java.util.List;
+
+/** Everything Kestrel learned about one jar in the mods folder. */
+public record ModJarInfo(
+        Path path,
+        /** MOD, LIBRARY, GAMELIBRARY (from the FMLModType manifest attribute), or MOD when mods.toml is present. */
+        String jarType,
+        /** modLoader from mods.toml, e.g. javafml, lowcodefml, kotlinforforge. Null for libraries. */
+        String modLoader,
+        List<ModEntry> mods,
+        List<String> mixinConfigs,
+        List<String> accessTransformers,
+        boolean hasCoremods,
+        /** Service interfaces this jar implements under META-INF/services that belong to FML/NeoForge SPI. */
+        List<String> loaderServices,
+        /** Paths of nested jars declared in META-INF/jarjar/metadata.json. */
+        List<String> nestedJars,
+        BytecodeFacts bytecode) {
+
+    public boolean isLibrary() { return !"MOD".equals(jarType); }
+
+    public String displayName() {
+        if (mods.isEmpty()) return path.getFileName().toString();
+        return mods.get(0).displayName() != null ? mods.get(0).displayName() : mods.get(0).modId();
+    }
+}

@@ -1,0 +1,48 @@
+package dev.kestrel.core.classify;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Type names that move a mod into a stricter tier. These target NeoForge 26.3; the names
+ * change between Minecraft versions, so this table is the one place to update when porting.
+ */
+final class Signals {
+    private Signals() {}
+
+    static final String NF = "net/neoforged/neoforge/";
+
+    /** Registering into registries, sync'd data or network channels: only safe with no world loaded. */
+    static final Map<String, String> MAIN_MENU_TYPES = Map.ofEntries(
+            Map.entry(NF + "registries/DeferredRegister", "adds registry entries (DeferredRegister)"),
+            Map.entry(NF + "registries/DeferredRegister$Blocks", "adds blocks"),
+            Map.entry(NF + "registries/DeferredRegister$Items", "adds items"),
+            Map.entry(NF + "registries/DeferredRegister$DataComponents", "adds data components"),
+            Map.entry(NF + "registries/DeferredRegister$Entities", "adds entity types"),
+            Map.entry(NF + "registries/RegisterEvent", "adds registry entries (RegisterEvent)"),
+            Map.entry(NF + "registries/NewRegistryEvent", "creates new registries"),
+            Map.entry(NF + "registries/DataPackRegistryEvent$NewRegistry", "creates datapack registries"),
+            Map.entry(NF + "registries/datamaps/RegisterDataMapTypesEvent", "registers data map types"),
+            Map.entry(NF + "network/event/RegisterPayloadHandlersEvent", "registers network payloads"),
+            Map.entry(NF + "network/registration/PayloadRegistrar", "registers network payloads"),
+            Map.entry(NF + "capabilities/RegisterCapabilitiesEvent", "registers capabilities"),
+            Map.entry(NF + "event/entity/EntityAttributeCreationEvent", "creates entity attributes"),
+            Map.entry(NF + "event/AddServerReloadListenersEvent", "adds server data reload listeners"));
+
+    /**
+     * Mod-bus client events that Kestrel can fire late for a single mod while a world is open.
+     * Anything else matching {@link #isClientRegistrationEvent} needs the title-screen path,
+     * which does a full resource reload.
+     */
+    static final Set<String> LIVE_SUPPORTED_CLIENT_EVENTS = Set.of(
+            NF + "client/event/RegisterKeyMappingsEvent",
+            NF + "client/event/RegisterGuiLayersEvent",
+            NF + "client/event/AddClientReloadListenersEvent",
+            NF + "client/event/RegisterClientReloadListenersEvent");
+
+    static boolean isClientRegistrationEvent(String type) {
+        if (!type.startsWith(NF + "client/event/")) return false;
+        String simple = type.substring(type.lastIndexOf('/') + 1);
+        return simple.contains("Register") || simple.startsWith("ModelEvent") || simple.startsWith("EntityRenderersEvent");
+    }
+}
