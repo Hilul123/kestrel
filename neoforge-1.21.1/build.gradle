@@ -29,7 +29,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly "mezz.jei:jei-1.21.1-neoforge:${project.jei_version}"
+    compileOnly("mezz.jei:jei-1.21.1-neoforge:${project.jei_version}") { transitive = false }
     // Core's own libraries (night-config, ASM, maven-artifact, Gson) already ship with
     // Minecraft/NeoForge, so only Kestrel's classes go into the jar.
     compileOnly project(':core')
