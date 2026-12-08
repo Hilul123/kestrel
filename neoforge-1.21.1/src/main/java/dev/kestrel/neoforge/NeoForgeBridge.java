@@ -2,6 +2,7 @@ package dev.kestrel.neoforge;
 
 import dev.kestrel.core.classify.HotLoadTier;
 import dev.kestrel.core.deps.LoadedMod;
+import dev.kestrel.core.deps.VersionRules;
 import dev.kestrel.core.metadata.EntryClass;
 import dev.kestrel.core.metadata.ModEntry;
 import dev.kestrel.core.metadata.ModJarInfo;
@@ -48,6 +49,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -77,10 +79,36 @@ final class NeoForgeBridge implements GameBridge {
     private final Map<HotMod, Footprint> footprints = new IdentityHashMap<>();
     private final Map<String, LoadedMod> loaded = new ConcurrentHashMap<>();
     private volatile GameState state = GameState.LOADING;
+    private final VersionRules versionRules;
 
     NeoForgeBridge() {
         ModList.get().forEachModContainer((id, c) ->
                 loaded.put(id, LoadedMod.atStartup(id, c.getModInfo().getVersion().toString())));
+        versionRules = readVersionRules();
+    }
+
+    @Override
+    public VersionRules versionRules() {
+        return versionRules;
+    }
+
+    /** FML's VersionSupportMatrix (1.21 mods on 1.21.1) and fml.toml dependency overrides. */
+    private static VersionRules readVersionRules() {
+        Map<String, List<String>> also = new HashMap<>();
+        try {
+            Map<String, List<?>> matrix = Reflect.get(net.neoforged.fml.loading.VersionSupportMatrix.class, null, "overrideVersions");
+            matrix.forEach((key, versions) -> {
+                if (key.startsWith("mod."))
+                    also.put(key.substring(4), versions.stream().map(Object::toString).toList());
+            });
+        } catch (RuntimeException e) {
+            KestrelMod.LOG.warn("Kestrel: couldn't read FML's version support matrix", e);
+        }
+        Map<String, Set<String>> softened = new HashMap<>();
+        net.neoforged.fml.loading.FMLConfig.getDependencyOverrides().forEach((modId, overrides) -> {
+            for (var o : overrides) if (o.remove()) softened.computeIfAbsent(modId, k -> new HashSet<>()).add(o.modId());
+        });
+        return new VersionRules(Map.copyOf(also), Map.copyOf(softened));
     }
 
     // ------------------------------------------------------------------ GameBridge
