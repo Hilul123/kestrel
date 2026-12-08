@@ -18,6 +18,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         run: ./gradlew build --stacktrace
+      - name: Probe event bus
+        run: |
+          jar=$(find ~/.gradle -name 'bus-8*.jar' ! -name '*sources*' | head -1); echo "$jar"
+          mkdir probe && cd probe && unzip -q "$jar"
+          ls net/neoforged/bus net/neoforged/bus/api
+          for c in SubscribeEventListener ConsumerEventHandler IWrapperListener ListenerList EventBus; do [ -f net/neoforged/bus/$c.class ] && javap -p -c net/neoforged/bus/$c.class | grep -v "^\s*[0-9]*: \(aload\|iload\|astore\|dup\|pop\|return\|areturn\|iconst\)" | head -400; done
       - name: Check mod jar contents
         run: |
           jar=$(ls neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-*.jar | grep -v sources | head -1)
