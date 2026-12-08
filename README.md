@@ -4,9 +4,10 @@ A mod loader for Minecraft 1.21.1 (26.x later) that runs NeoForge mods unchanged
 relaunching: client-only mods while you play, content mods from the title screen. Mods that
 rewrite game classes (Mixins and similar) still need a restart.
 
-Status: **milestone 2 (experimental)**. The NeoForge 1.21.1 mod can live-load client-only
-mods while you play. Mods that add content or use Mixins are still picked up on the next
-launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits and the plan.
+Status: **milestone 3 (experimental)**. The NeoForge 1.21.1 mod live-loads client-only mods
+while you play, and loads content mods (blocks, items, entities, network payloads) from the
+title screen. Mods that use Mixins, access transformers or create new registries are still
+picked up on the next launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits and the plan.
 
 ## Try it in a 1.21.1 modpack (e.g. ATM10)
 
@@ -16,7 +17,10 @@ launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits a
    pack normally.
 3. Join a world. Drop a client-only mod (one `kestrel-inspect` lists as `LIVE`) into the
    `mods` folder. Within a few seconds a toast says it loaded. Delete the jar to unload it.
-4. If something goes wrong, `logs/latest.log` has every Kestrel message (search for `Kestrel`).
+4. For a content mod (`MAIN_MENU` in `kestrel-inspect`), go to the title screen first, then
+   drop it in. After the resource reload, open or create a world and its blocks and items are
+   there. Content mods can't be unloaded; removing one takes effect on the next launch.
+5. If something goes wrong, `logs/latest.log` has every Kestrel message (search for `Kestrel`).
 
 Keep a backup of the instance: this is an early build.
 
