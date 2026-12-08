@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -30,11 +32,13 @@ final class ListenerGuard {
     /** Per-mod switch shared by all of that mod's wrapped listeners. */
     static final class Fuse {
         final String modId;
+        final LongAdder nanos;
         volatile boolean blown;
         private final Consumer<Throwable> onBlow;
 
         Fuse(String modId, Consumer<Throwable> onBlow) {
             this.modId = modId;
+            this.nanos = Profiler.meter(modId);
             this.onBlow = onBlow;
         }
 
@@ -49,10 +53,13 @@ final class ListenerGuard {
         @Override
         public void accept(Event event) {
             if (fuse.blown) return;
+            long start = System.nanoTime();
             try {
                 inner.invoke(event);
             } catch (Throwable t) {
                 fuse.blow(t);
+            } finally {
+                fuse.nanos.add(System.nanoTime() - start);
             }
         }
     }
@@ -62,24 +69,47 @@ final class ListenerGuard {
 
     /** Wraps any not-yet-guarded listener on {@code bus} whose code lives in {@code hot}. Game thread only. */
     static int guard(IEventBus bus, ClassLoader hot, Fuse fuse) {
+        return replace(bus, (owner, l) -> {
+            if (ownerLoader(owner) != hot || WRAPPED.contains(l)) return null;
+            EventListener replacement = new ConsumerEventHandler(new Guarded(l, fuse));
+            WRAPPED.add(replacement);
+            return replacement;
+        }).size();
+    }
+
+    /**
+     * Replaces listeners on {@code bus}: {@code wrapper} gets each listener with its owner (the
+     * registered class, object or lambda) and returns a replacement, or null to keep it.
+     * Returns original to replacement. Game thread only.
+     */
+    static Map<EventListener, EventListener> replace(IEventBus bus, BiFunction<Object, EventListener, EventListener> wrapper) {
         Map<Object, List<EventListener>> byOwner = Reflect.getByType(bus.getClass(), bus, ConcurrentHashMap.class);
         Map<EventListener, EventListener> swaps = new IdentityHashMap<>();
         for (var entry : byOwner.entrySet()) {
-            if (ownerLoader(entry.getKey()) != hot) continue;
             List<EventListener> list = entry.getValue();
             synchronized (list) {
-                for (int i = 0; i < list.size(); i++) {
-                    EventListener l = list.get(i);
-                    if (WRAPPED.contains(l)) continue;
-                    EventListener replacement = new ConsumerEventHandler(new Guarded(l, fuse));
-                    WRAPPED.add(replacement);
-                    swaps.put(l, replacement);
-                    list.set(i, replacement);
+                for (EventListener l : list) {
+                    EventListener r = wrapper.apply(entry.getKey(), l);
+                    if (r != null) swaps.put(l, r);
                 }
             }
         }
-        if (swaps.isEmpty()) return 0;
+        swap(bus, swaps);
+        return swaps;
+    }
 
+    /** Puts {@code to} wherever {@code from} is registered, in the owner table and the dispatch lists. */
+    static void swap(IEventBus bus, Map<EventListener, EventListener> fromTo) {
+        if (fromTo.isEmpty()) return;
+        Map<Object, List<EventListener>> byOwner = Reflect.getByType(bus.getClass(), bus, ConcurrentHashMap.class);
+        for (List<EventListener> list : byOwner.values()) {
+            synchronized (list) {
+                for (int i = 0; i < list.size(); i++) {
+                    EventListener r = fromTo.get(list.get(i));
+                    if (r != null) list.set(i, r);
+                }
+            }
+        }
         Object lockHelper = Reflect.get(bus.getClass(), bus, "listenerLists");
         Map<?, ?> lists = (Map<?, ?>) Reflect.call(lockHelper.getClass(), lockHelper, "getReadMap", new Class<?>[0]);
         for (Object listenerList : lists.values()) {
@@ -91,7 +121,7 @@ final class ListenerGuard {
             try {
                 for (ArrayList<EventListener> phase : priorities) {
                     for (int i = 0; i < phase.size(); i++) {
-                        EventListener r = swaps.get(phase.get(i));
+                        EventListener r = fromTo.get(phase.get(i));
                         if (r != null) {
                             phase.set(i, r);
                             changed = true;
@@ -103,7 +133,10 @@ final class ListenerGuard {
             }
             if (changed) Reflect.call(llc, listenerList, "forceRebuild", new Class<?>[0]);
         }
-        return swaps.size();
+    }
+
+    static boolean isGuard(EventListener l) {
+        return WRAPPED.contains(l);
     }
 
     static ClassLoader ownerLoader(Object key) {

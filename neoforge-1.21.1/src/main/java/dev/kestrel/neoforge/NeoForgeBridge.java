@@ -455,10 +455,13 @@ final class NeoForgeBridge implements GameBridge {
             ListenerGuard.Fuse fuse = fp.fuse;
             layers.set(i, new GuiLayerManager.NamedLayer(named.name(), (graphics, delta) -> {
                 if (fuse.blown) return;
+                long start = System.nanoTime();
                 try {
                     inner.render(graphics, delta);
                 } catch (Throwable t) {
                     fuse.blow(t);
+                } finally {
+                    fuse.nanos.add(System.nanoTime() - start);
                 }
             }));
         }
@@ -536,7 +539,7 @@ final class NeoForgeBridge implements GameBridge {
 
     // ------------------------------------------------------------------ helpers
 
-    private static List<GuiLayerManager.NamedLayer> guiLayers(Minecraft mc) {
+    static List<GuiLayerManager.NamedLayer> guiLayers(Minecraft mc) {
         GuiLayerManager manager = Reflect.get(net.minecraft.client.gui.Gui.class, mc.gui, "layerManager");
         return Reflect.get(GuiLayerManager.class, manager, "layers");
     }

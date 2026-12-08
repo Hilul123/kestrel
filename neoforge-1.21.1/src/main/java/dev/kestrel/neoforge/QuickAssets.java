@@ -96,11 +96,11 @@ final class QuickAssets {
                 if (building == null) {
                     Minecraft mc = Minecraft.getInstance();
                     LanguageManager languages = mc.getLanguageManager();
-                    List<String> codes = new ArrayList<>(List.of(LanguageManager.DEFAULT_LANGUAGE_CODE));
+                    List<String> codes = new ArrayList<>(List.of(Language.DEFAULT));
                     boolean rtl = false;
                     String selected = languages.getSelected();
                     LanguageInfo info = languages.getLanguage(selected);
-                    if (!selected.equals(LanguageManager.DEFAULT_LANGUAGE_CODE) && info != null) {
+                    if (!selected.equals(Language.DEFAULT) && info != null) {
                         codes.add(selected);
                         rtl = info.bidirectional();
                     }
@@ -110,7 +110,7 @@ final class QuickAssets {
                 }
                 if (!building.isDone()) return false;
                 ClientLanguage language = building.join();
-                I18n.setLanguage(language);
+                Reflect.call(I18n.class, null, "setLanguage", new Class<?>[]{Language.class}, language);
                 Language.inject(language);
                 return true;
             }

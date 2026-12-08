@@ -83,6 +83,7 @@ final class KestrelClient {
             pipeline.onStateChanged();
         }
         mainThread.runSlice();
+        Profiler.tick();
         if (++ticks % 40 == 0) {
             try {
                 bridge.refreshGuards();
