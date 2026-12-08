@@ -32,6 +32,7 @@ public final class TestJars {
     private final List<String> tomlMixins = new ArrayList<>();
     private final Map<String, byte[]> extra = new LinkedHashMap<>();
     private String manifestMixins = null;
+    private String subscriberDist = null;
 
     private TestJars(String modId) { this.modId = modId; }
 
@@ -40,6 +41,8 @@ public final class TestJars {
     public TestJars version(String v) { version = v; return this; }
     public TestJars displayTest(String v) { displayTest = v; return this; }
     public TestJars clientDist() { clientDist = true; return this; }
+    /** Adds @EventBusSubscriber(value = dist) to the main class; dist may be null for "both". */
+    public TestJars eventSubscriber(String dist) { subscriberDist = dist == null ? "" : dist; return this; }
     /** Makes the mod's class reference this type (internal name). */
     public TestJars references(String internalName) { refs.add(internalName); return this; }
     public TestJars mixin(String cfg) { tomlMixins.add(cfg); return this; }
@@ -105,6 +108,16 @@ public final class TestJars {
             arr.visitEnd();
         }
         av.visitEnd();
+        if (subscriberDist != null) {
+            AnnotationVisitor sub = cw.visitAnnotation("Lnet/neoforged/fml/common/EventBusSubscriber;", true);
+            sub.visit("modid", modId);
+            if (!subscriberDist.isEmpty()) {
+                AnnotationVisitor arr = sub.visitArray("value");
+                arr.visitEnum(null, "Lnet/neoforged/api/distmarker/Dist;", subscriberDist);
+                arr.visitEnd();
+            }
+            sub.visitEnd();
+        }
         int i = 0;
         for (String r : refs) cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "ref" + i++, "L" + r + ";", null, null).visitEnd();
         MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);

@@ -32,6 +32,12 @@ public interface GameBridge {
 
     void notify(Notice notice);
 
+    /**
+     * The strictest tier this bridge knows how to load. Jars above it are treated as
+     * "load on next launch" until the bridge grows support (milestone 2 bridges support LIVE only).
+     */
+    default HotLoadTier maxSupportedTier() { return HotLoadTier.MAIN_MENU; }
+
     /** Convenience for bridges: tier a state can take. */
     default boolean canLoadNow(HotLoadTier tier) { return state().allows(tier); }
 }

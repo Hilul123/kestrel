@@ -144,9 +144,10 @@ public final class HotLoadPipeline implements AutoCloseable {
         for (Classification c : plan.order()) {
             HotLoadTier tier = plan.tierOf(c);
             Path jar = c.jar().path();
-            if (tier == HotLoadTier.RESTART) {
+            if (tier == HotLoadTier.RESTART || tier.ordinal() > bridge.maxSupportedTier().ordinal()) {
                 pending.remove(jar);
-                String why = c.reasons().isEmpty() ? "a dependency needs it" : c.reasons().get(0);
+                String why = tier != HotLoadTier.RESTART ? "Kestrel can't load this kind of mod without a restart yet"
+                        : c.reasons().isEmpty() ? "a dependency needs it" : c.reasons().get(0);
                 tellOnce(Notice.Level.WARN, jar, c.jar().displayName() + " will load next time you start the game (" + why + ").");
             } else if (!state.allows(tier)) {
                 if (state != GameState.LOADING)

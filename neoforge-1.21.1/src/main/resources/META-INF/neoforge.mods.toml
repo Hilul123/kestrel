@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="kestrel"
+version="${file.jarVersion}"
+displayName="Kestrel"
+description='''Loads client-side mods while you play, without restarting the game.'''
+authors="Tim Stahl"
+# Client-only: servers neither need nor see it.
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.kestrel]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,21.2)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.kestrel]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"

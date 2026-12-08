@@ -39,6 +39,9 @@ class HotLoadPipelineTest {
         final List<Notice> notices = new CopyOnWriteArrayList<>();
         final List<String> log = new CopyOnWriteArrayList<>();
         volatile Thread mainThread;
+        volatile HotLoadTier maxTier = HotLoadTier.MAIN_MENU;
+
+        public HotLoadTier maxSupportedTier() { return maxTier; }
 
         public GameState state() { return state; }
         public Map<String, LoadedMod> loadedMods() { return Map.copyOf(loaded); }
@@ -125,6 +128,17 @@ class HotLoadPipelineTest {
         assertEquals(List.of("hi from blocks 1.0.0"), bridge.log);
         assertEquals(HotLoadTier.MAIN_MENU, bridge.loaded.get("blocks").tier());
         assertTrue(p.pendingJars().isEmpty());
+    }
+
+    @Test
+    void tiersTheBridgeCannotHandleWaitForRestart() throws Exception {
+        HotLoadPipeline p = pipeline();
+        bridge.maxTier = HotLoadTier.LIVE;
+        bridge.state = GameState.MAIN_MENU;
+        Path jar = TestJars.mod("blocks").references("net/neoforged/neoforge/registries/DeferredRegister").writeTo(mods);
+        tickUntil(p.onChanges(List.of(new Change(Kind.ADDED, jar))));
+        assertTrue(bridge.log.isEmpty());
+        assertTrue(bridge.said("can't load this kind of mod without a restart yet"), bridge.notices.toString());
     }
 
     @Test

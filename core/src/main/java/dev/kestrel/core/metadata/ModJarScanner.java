@@ -41,6 +41,7 @@ public final class ModJarScanner {
 
     public static final String MODS_TOML = "META-INF/neoforge.mods.toml";
     private static final String MOD_ANNOTATION = "Lnet/neoforged/fml/common/Mod;";
+    private static final String SUBSCRIBER_ANNOTATION = "Lnet/neoforged/fml/common/EventBusSubscriber;";
     /** Service interfaces whose presence means the jar hooks into the loader itself. */
     private static final List<String> LOADER_SPI_PREFIXES = List.of(
             "META-INF/services/net.neoforged.neoforgespi.",
@@ -97,6 +98,9 @@ public final class ModJarScanner {
             Map<String, Set<String>> entrypoints = new HashMap<>();
             int classCount = 0;
             boolean dataFiles = false;
+            boolean assets = false;
+            List<EntryClass> entryClasses = new ArrayList<>();
+            List<EntryClass> subscribers = new ArrayList<>();
             Enumeration<JarEntry> en = jf.entries();
             while (en.hasMoreElements()) {
                 JarEntry e = en.nextElement();
@@ -104,12 +108,13 @@ public final class ModJarScanner {
                 if (name.endsWith(".class") && !name.startsWith("META-INF/")) {
                     classCount++;
                     try (InputStream in = jf.getInputStream(e)) {
-                        scanClass(in.readAllBytes(), refs, entrypoints);
+                        scanClass(in.readAllBytes(), refs, entrypoints, entryClasses, subscribers);
                     } catch (RuntimeException badClass) {
                         // Obfuscated or unusual class files should not stop the scan.
                     }
                 } else if (!e.isDirectory()) {
                     if (name.startsWith("data/")) dataFiles = true;
+                    if (name.startsWith("assets/")) assets = true;
                     for (String p : LOADER_SPI_PREFIXES) {
                         if (name.startsWith(p)) {
                             services.add(name.substring("META-INF/services/".length()));
@@ -120,8 +125,9 @@ public final class ModJarScanner {
             }
 
             return new ModJarInfo(jar, jarType, modLoader, mods, List.copyOf(mixins), List.copyOf(ats),
-                    coremods, List.copyOf(services), nested, dataFiles,
-                    new BytecodeFacts(Set.copyOf(refs), Map.copyOf(entrypoints), classCount));
+                    coremods, List.copyOf(services), nested, dataFiles, assets,
+                    new BytecodeFacts(Set.copyOf(refs), Map.copyOf(entrypoints), List.copyOf(entryClasses),
+                            List.copyOf(subscribers), classCount));
         }
     }
 
@@ -196,8 +202,9 @@ public final class ModJarScanner {
         return List.copyOf(out);
     }
 
-    /** Collects every referenced type (via a recording remapper) and @Mod(dist=...) values. */
-    static void scanClass(byte[] bytes, Set<String> refs, Map<String, Set<String>> entrypoints) {
+    /** Collects every referenced type (via a recording remapper), @Mod and @EventBusSubscriber classes. */
+    static void scanClass(byte[] bytes, Set<String> refs, Map<String, Set<String>> entrypoints,
+                          List<EntryClass> entryClasses, List<EntryClass> subscribers) {
         ClassReader reader = new ClassReader(bytes);
         String self = reader.getClassName();
         Remapper recorder = new Remapper() {
@@ -207,24 +214,44 @@ public final class ModJarScanner {
                 return internalName;
             }
         };
-        ClassVisitor modFinder = new ClassVisitor(Opcodes.ASM9) {
+        ClassVisitor finder = new ClassVisitor(Opcodes.ASM9) {
             @Override
             public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
-                if (!MOD_ANNOTATION.equals(descriptor)) return null;
+                boolean isMod = MOD_ANNOTATION.equals(descriptor);
+                boolean isSubscriber = SUBSCRIBER_ANNOTATION.equals(descriptor);
+                if (!isMod && !isSubscriber) return null;
                 Set<String> dists = new LinkedHashSet<>();
-                entrypoints.put(self, dists);
+                String[] modId = new String[1];
                 return new AnnotationVisitor(Opcodes.ASM9) {
                     @Override
+                    public void visit(String name, Object value) {
+                        // @Mod("id") uses "value"; @EventBusSubscriber uses "modid".
+                        if ((isMod && "value".equals(name)) || (isSubscriber && "modid".equals(name))) modId[0] = (String) value;
+                    }
+
+                    @Override
                     public AnnotationVisitor visitArray(String name) {
-                        if (!"dist".equals(name)) return null;
+                        // @Mod(dist = ...) and @EventBusSubscriber(value = ...) list the dists.
+                        if (!(isMod ? "dist" : "value").equals(name)) return null;
                         return new AnnotationVisitor(Opcodes.ASM9) {
                             @Override
                             public void visitEnum(String n, String desc, String value) { dists.add(value); }
                         };
                     }
+
+                    @Override
+                    public void visitEnd() {
+                        EntryClass ec = new EntryClass(self.replace('/', '.'), modId[0], Set.copyOf(dists));
+                        if (isMod) {
+                            entrypoints.put(self, dists);
+                            entryClasses.add(ec);
+                        } else {
+                            subscribers.add(ec);
+                        }
+                    }
                 };
             }
         };
-        reader.accept(new ClassRemapper(modFinder, recorder), ClassReader.SKIP_FRAMES);
+        reader.accept(new ClassRemapper(finder, recorder), ClassReader.SKIP_FRAMES);
     }
 }

@@ -1,0 +1,74 @@
+package dev.kestrel.neoforge;
+
+import dev.kestrel.core.pipeline.GameState;
+import dev.kestrel.core.pipeline.HotLoadPipeline;
+import dev.kestrel.core.sched.MainThreadBudgetExecutor;
+import dev.kestrel.core.sched.WorkerPool;
+import dev.kestrel.core.watch.ModsDirectoryWatcher;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+
+/** Wires the core pipeline into the running client. */
+final class KestrelClient {
+    /** Game-thread time Kestrel may use per tick while switching a mod on or off. */
+    private static final long BUDGET_NANOS = 2_000_000;
+
+    private static KestrelClient instance;
+
+    private final NeoForgeBridge bridge;
+    private final MainThreadBudgetExecutor mainThread = new MainThreadBudgetExecutor(BUDGET_NANOS);
+    private final HotLoadPipeline pipeline;
+    private GameState lastState;
+
+    private KestrelClient(Path cacheDir) {
+        ExecutorService workers = WorkerPool.create(WorkerPool.defaultSize());
+        this.bridge = new NeoForgeBridge();
+        this.pipeline = new HotLoadPipeline(bridge, workers, mainThread, cacheDir);
+    }
+
+    /** Runs on the game thread once loading has finished. */
+    static void start() {
+        if (instance != null) return;
+        Path mods = FMLPaths.MODSDIR.get();
+        Path cache = FMLPaths.GAMEDIR.get().resolve(".kestrel").resolve("nested");
+        KestrelClient client = new KestrelClient(cache);
+        ModsDirectoryWatcher watcher = new ModsDirectoryWatcher(mods);
+        try {
+            watcher.baseline();
+        } catch (IOException e) {
+            KestrelMod.LOG.error("Kestrel can't read the mods folder {}; hot-loading is off", mods, e);
+            return;
+        }
+        instance = client;
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> client.tick());
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "kestrel-watcher");
+            t.setDaemon(true);
+            return t;
+        });
+        watcher.start(scheduler, 500, changes -> {
+            KestrelMod.LOG.info("Kestrel: mods folder changed: {}", changes);
+            client.pipeline.onChanges(changes).exceptionally(t -> {
+                KestrelMod.LOG.error("Kestrel: error handling mods folder change", t);
+                return null;
+            });
+        });
+        KestrelMod.LOG.info("Kestrel is watching {} for new mods", mods);
+    }
+
+    private void tick() {
+        GameState now = bridge.refreshState();
+        if (now != lastState) {
+            lastState = now;
+            pipeline.onStateChanged();
+        }
+        mainThread.runSlice();
+    }
+}
