@@ -51,6 +51,11 @@ final class HotPacks {
         ACTIVE.put(modId, new Entry(name, FileSystems.newFileSystem(jar)));
     }
 
+    static FileSystem fileSystem(String modId) {
+        Entry e = ACTIVE.get(modId);
+        return e == null ? null : e.fs();
+    }
+
     static void remove(String modId) {
         Entry e = ACTIVE.remove(modId);
         if (e != null) {

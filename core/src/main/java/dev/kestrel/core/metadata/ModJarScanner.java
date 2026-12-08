@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -99,6 +100,7 @@ public final class ModJarScanner {
             int classCount = 0;
             boolean dataFiles = false;
             boolean assets = false;
+            Set<String> assetDirs = new TreeSet<>();
             List<EntryClass> entryClasses = new ArrayList<>();
             List<EntryClass> subscribers = new ArrayList<>();
             Enumeration<JarEntry> en = jf.entries();
@@ -114,7 +116,10 @@ public final class ModJarScanner {
                     }
                 } else if (!e.isDirectory()) {
                     if (name.startsWith("data/")) dataFiles = true;
-                    if (name.startsWith("assets/")) assets = true;
+                    if (name.startsWith("assets/")) {
+                        assets = true;
+                        assetDirs.add(assetDir(name));
+                    }
                     for (String p : LOADER_SPI_PREFIXES) {
                         if (name.startsWith(p)) {
                             services.add(name.substring("META-INF/services/".length()));
@@ -125,7 +130,7 @@ public final class ModJarScanner {
             }
 
             return new ModJarInfo(jar, jarType, modLoader, mods, List.copyOf(mixins), List.copyOf(ats),
-                    coremods, List.copyOf(services), nested, dataFiles, assets,
+                    coremods, List.copyOf(services), nested, dataFiles, assets, Set.copyOf(assetDirs),
                     new BytecodeFacts(Set.copyOf(refs), Map.copyOf(entrypoints), List.copyOf(entryClasses),
                             List.copyOf(subscribers), classCount));
         }
@@ -253,5 +258,18 @@ public final class ModJarScanner {
             }
         };
         reader.accept(new ClassRemapper(finder, recorder), ClassReader.SKIP_FRAMES);
+    }
+
+    /**
+     * "namespace/folder" for a file under assets/, keeping up to three folder levels
+     * (e.g. "zoom/textures/gui/sprites"); "namespace/" for files directly in the namespace.
+     */
+    static String assetDir(String entry) {
+        String[] parts = entry.split("/");
+        if (parts.length < 3) return "";
+        StringBuilder sb = new StringBuilder(parts[1]).append('/');
+        int folders = Math.min(parts.length - 3, 3);
+        for (int i = 0; i < folders; i++) sb.append(i == 0 ? "" : "/").append(parts[2 + i]);
+        return sb.toString();
     }
 }

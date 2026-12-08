@@ -1,5 +1,6 @@
 package dev.kestrel.neoforge;
 
+import dev.kestrel.core.assets.QuickReload;
 import dev.kestrel.core.classify.HotLoadTier;
 import dev.kestrel.core.deps.LoadedMod;
 import dev.kestrel.core.deps.VersionRules;
@@ -54,6 +55,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,6 +74,8 @@ final class NeoForgeBridge implements GameBridge {
         final Set<Object> guiLayerNames = new HashSet<>();
         final List<PreparableReloadListener> reloadListeners = new ArrayList<>();
         boolean hasPack;
+        /** Namespaces mounted without a full reload, or null if the pack went in through a full reload. */
+        Set<String> quickNamespaces;
         boolean registeredContent;
         ListenerGuard.Fuse fuse;
     }
@@ -211,7 +215,27 @@ final class NeoForgeBridge implements GameBridge {
                 HotPacks.add(jar.mods().get(0).modId(), jar.displayName(), jar.path());
                 fp.hasPack = true;
             }));
-            steps.add(reloadResources());
+            Optional<String> whyFull = content ? Optional.of("it adds game content") : QuickReload.whyFullReload(jar);
+            steps.add(new BudgetedTask() {
+                BudgetedTask inner;
+                long started;
+
+                @Override
+                public boolean step() throws Exception {
+                    if (inner == null) {
+                        started = System.nanoTime();
+                        inner = whyFull.isEmpty() ? tryQuickAssets(mod, fp) : null;
+                        if (inner == null) {
+                            KestrelMod.LOG.info("Kestrel: full resource reload for {} ({})", jar.displayName(),
+                                    whyFull.orElse(fp.reloadListeners.isEmpty() ? "its asset namespace is already in use" : "it adds reload listeners"));
+                            inner = reloadResources();
+                        }
+                    }
+                    if (!inner.step()) return false;
+                    KestrelMod.LOG.info("Kestrel: assets of {} ready after {} ms", jar.displayName(), (System.nanoTime() - started) / 1_000_000);
+                    return true;
+                }
+            });
         } else {
             // New reload listeners only run on a reload, so do one if the mod added any.
             steps.add(new BudgetedTask() {
@@ -379,8 +403,16 @@ final class NeoForgeBridge implements GameBridge {
                 Footprint fp = footprints.get(mod);
                 if (fp == null || !fp.hasPack) return finish();
                 if (reload == null) {
-                    HotPacks.remove(mod.classification().jar().mods().get(0).modId());
-                    reload = reloadResources();
+                    String modId = mod.classification().jar().mods().get(0).modId();
+                    if (fp.quickNamespaces != null) {
+                        QuickAssets.unmount(modId, fp.quickNamespaces);
+                        HotPacks.remove(modId);
+                        Minecraft.getInstance().getResourcePackRepository().reload();
+                        reload = QuickAssets.rebuildLanguage();
+                    } else {
+                        HotPacks.remove(modId);
+                        reload = reloadResources();
+                    }
                 }
                 return reload.step() && finish();
             }
@@ -507,6 +539,28 @@ final class NeoForgeBridge implements GameBridge {
     private static List<GuiLayerManager.NamedLayer> guiLayers(Minecraft mc) {
         GuiLayerManager manager = Reflect.get(net.minecraft.client.gui.Gui.class, mc.gui, "layerManager");
         return Reflect.get(GuiLayerManager.class, manager, "layers");
+    }
+
+    /**
+     * Mounts a small mod's assets without a full reload. Returns the remaining work (a language
+     * rebuild), or null if the quick path doesn't apply and a full reload is needed.
+     */
+    private static BudgetedTask tryQuickAssets(HotMod mod, Footprint fp) {
+        if (!fp.reloadListeners.isEmpty()) return null;
+        ModJarInfo jar = mod.classification().jar();
+        Set<String> namespaces = QuickReload.namespaces(jar);
+        String modId = jar.mods().get(0).modId();
+        try {
+            if (!QuickAssets.mount(modId, jar.displayName(), namespaces)) return null;
+        } catch (RuntimeException | LinkageError e) {
+            KestrelMod.LOG.warn("Kestrel: quick asset load unavailable, using a full reload", e);
+            return null;
+        }
+        fp.quickNamespaces = namespaces;
+        // Keep the pack list in step so a later full reload (F3+T, options) still includes the mod.
+        Minecraft.getInstance().getResourcePackRepository().reload();
+        KestrelMod.LOG.info("Kestrel: mounted assets of {} without a full reload ({})", jar.displayName(), jar.assetDirs());
+        return QuickAssets.rebuildLanguage();
     }
 
     /** Starts a resource reload and finishes once it completes; it runs across many ticks. */
