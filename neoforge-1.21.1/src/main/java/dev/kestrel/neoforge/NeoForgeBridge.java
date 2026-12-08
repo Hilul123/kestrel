@@ -135,30 +135,31 @@ final class NeoForgeBridge implements GameBridge {
         Footprint fp = new Footprint();
         ModJarInfo jar = mod.classification().jar();
         List<BudgetedTask> steps = new ArrayList<>();
+        // Everything from construction to "load complete" runs in ONE tick. Mods expect their
+        // configs to be loaded and setup to have run before any game event reaches them, and a
+        // render frame between these steps would deliver events to a half-initialised mod.
+        // The expensive part (reading and defining classes) already happened on a worker.
         steps.add(BudgetedTask.once(() -> {
             footprints.put(mod, fp);
-            for (ModEntry entry : jar.mods()) fp.containers.add(createContainer(mod, entry));
-        }));
-        steps.add(BudgetedTask.once(() -> {
-            for (HotModContainer c : fp.containers) construct(mod, c);
-        }));
-        steps.add(BudgetedTask.once(() -> {
-            for (HotModContainer c : fp.containers) {
-                addToModList(c);
-                loadConfigs(c);
+            try {
+                for (ModEntry entry : jar.mods()) fp.containers.add(createContainer(mod, entry));
+                for (HotModContainer c : fp.containers) construct(mod, c);
+                for (HotModContainer c : fp.containers) {
+                    loadConfigs(c);
+                    addToModList(c);
+                }
+                for (HotModContainer c : fp.containers) {
+                    lifecycle(c, FMLCommonSetupEvent::new);
+                    lifecycle(c, FMLClientSetupEvent::new);
+                }
+                for (HotModContainer c : fp.containers) registerClientThings(c, fp);
+                for (HotModContainer c : fp.containers) lifecycle(c, FMLLoadCompleteEvent::new);
+            } catch (Exception | LinkageError e) {
+                // Leave nothing of the failed mod behind in the running game.
+                undo(mod, fp);
+                footprints.remove(mod);
+                throw e;
             }
-        }));
-        steps.add(BudgetedTask.once(() -> {
-            for (HotModContainer c : fp.containers) {
-                lifecycle(c, FMLCommonSetupEvent::new);
-                lifecycle(c, FMLClientSetupEvent::new);
-            }
-        }));
-        steps.add(BudgetedTask.once(() -> {
-            for (HotModContainer c : fp.containers) registerClientThings(c, fp);
-        }));
-        steps.add(BudgetedTask.once(() -> {
-            for (HotModContainer c : fp.containers) lifecycle(c, FMLLoadCompleteEvent::new);
             for (ModEntry entry : jar.mods())
                 loaded.put(entry.modId(), new LoadedMod(entry.modId(), entry.version(), true, mod.tier()));
         }));
@@ -325,25 +326,7 @@ final class NeoForgeBridge implements GameBridge {
         List<BudgetedTask> steps = new ArrayList<>();
         steps.add(BudgetedTask.once(() -> {
             Footprint fp = footprints.get(mod);
-            if (fp == null) return;
-            unregisterGameListeners(mod.classLoader());
-            Minecraft mc = Minecraft.getInstance();
-            if (!fp.keyMappings.isEmpty()) {
-                Set<KeyMapping> gone = new HashSet<>(fp.keyMappings);
-                mc.options.keyMappings = Arrays.stream(mc.options.keyMappings).filter(k -> !gone.contains(k))
-                        .toArray(KeyMapping[]::new);
-                Map<String, KeyMapping> all = Reflect.get(KeyMapping.class, null, "ALL");
-                all.values().removeIf(gone::contains);
-                KeyMapping.resetMapping();
-            }
-            guiLayers(mc).removeIf(l -> fp.guiLayerNames.contains(l.name()));
-            List<PreparableReloadListener> listeners = Reflect.get(ReloadableResourceManager.class,
-                    mc.getResourceManager(), "listeners");
-            listeners.removeAll(fp.reloadListeners);
-            for (HotModContainer c : fp.containers) {
-                removeFromModList(c);
-                unloadConfigs(c);
-            }
+            if (fp != null) undo(mod, fp);
         }));
         steps.add(new BudgetedTask() {
             BudgetedTask reload;
@@ -366,6 +349,28 @@ final class NeoForgeBridge implements GameBridge {
             }
         });
         return steps;
+    }
+
+    /** Reverses everything a (possibly half-finished) activation did, except the resource pack. */
+    private void undo(HotMod mod, Footprint fp) {
+        unregisterGameListeners(mod.classLoader());
+        Minecraft mc = Minecraft.getInstance();
+        if (!fp.keyMappings.isEmpty()) {
+            Set<KeyMapping> gone = new HashSet<>(fp.keyMappings);
+            mc.options.keyMappings = Arrays.stream(mc.options.keyMappings).filter(k -> !gone.contains(k))
+                    .toArray(KeyMapping[]::new);
+            Map<String, KeyMapping> all = Reflect.get(KeyMapping.class, null, "ALL");
+            all.values().removeIf(gone::contains);
+            KeyMapping.resetMapping();
+        }
+        guiLayers(mc).removeIf(l -> fp.guiLayerNames.contains(l.name()));
+        List<PreparableReloadListener> listeners = Reflect.get(ReloadableResourceManager.class,
+                mc.getResourceManager(), "listeners");
+        listeners.removeAll(fp.reloadListeners);
+        for (HotModContainer c : fp.containers) {
+            removeFromModList(c);
+            unloadConfigs(c);
+        }
     }
 
     /** Removes every game-bus listener whose code lives in the hot mod's class loader. */
