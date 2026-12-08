@@ -29,6 +29,11 @@ final class Profiler {
     private static final Map<String, LongAdder> METERS = new ConcurrentHashMap<>();
 
     private static Map<EventListener, EventListener> undo = Map.of();
+    /** Totals when the last "measure all" session started and ended (end null while running). */
+    private static Map<String, Long> sessionStart;
+    private static Map<String, Long> sessionEnd;
+    private static long sessionStartNanos;
+    private static long sessionEndNanos;
     private static long endsAtTick = -1;
     private static long ticks;
 
@@ -76,6 +81,9 @@ final class Profiler {
     /** Starts measuring every mod for {@code seconds}. Game thread. */
     static void measureAll(int seconds) {
         if (!measuringAll()) {
+            sessionStart = totals();
+            sessionStartNanos = System.nanoTime();
+            sessionEnd = null;
             Map<String, String> moduleToMod = moduleToMod();
             Map<EventListener, EventListener> swaps = ListenerGuard.replace(NeoForge.EVENT_BUS, (owner, l) -> {
                 if (ListenerGuard.isGuard(l)) return null;
@@ -109,6 +117,8 @@ final class Profiler {
     static void stop() {
         if (!measuringAll()) return;
         endsAtTick = -1;
+        sessionEnd = totals();
+        sessionEndNanos = System.nanoTime();
         try {
             ListenerGuard.swap(NeoForge.EVENT_BUS, undo);
             List<GuiLayerManager.NamedLayer> layers = NeoForgeBridge.guiLayers(Minecraft.getInstance());
@@ -118,6 +128,31 @@ final class Profiler {
         } finally {
             undo = Map.of();
         }
+    }
+
+    static boolean hasSession() {
+        return sessionStart != null;
+    }
+
+    static int sessionSeconds() {
+        if (sessionStart == null) return 0;
+        long end = sessionEnd != null ? sessionEndNanos : System.nanoTime();
+        return (int) ((end - sessionStartNanos) / 1_000_000_000L);
+    }
+
+    /** Average ms per second for each mod over the last (or running) "measure all" session, highest first. */
+    static List<Map.Entry<String, Double>> sessionAverages() {
+        if (sessionStart == null) return List.of();
+        Map<String, Long> end = sessionEnd != null ? sessionEnd : totals();
+        long endNanos = sessionEnd != null ? sessionEndNanos : System.nanoTime();
+        double seconds = Math.max(1e-3, (endNanos - sessionStartNanos) / 1e9);
+        List<Map.Entry<String, Double>> out = new java.util.ArrayList<>();
+        end.forEach((k, v) -> {
+            double ms = (v - sessionStart.getOrDefault(k, 0L)) / 1e6 / seconds;
+            if (ms > 0) out.add(Map.entry(k, ms));
+        });
+        out.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        return out;
     }
 
     static String displayName(String modId) {

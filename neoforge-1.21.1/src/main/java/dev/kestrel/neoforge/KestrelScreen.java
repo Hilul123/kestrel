@@ -101,6 +101,7 @@ final class KestrelScreen extends Screen {
             List<Row> rows = new ArrayList<>();
             for (ModStatus s : sorted) rows.add(new Row(s));
             replaceEntries(rows);
+            setScrollAmount(getScrollAmount()); // the list can shrink; keep the scroll position inside it
         }
 
         @Override
