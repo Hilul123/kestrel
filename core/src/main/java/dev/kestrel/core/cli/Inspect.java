@@ -70,9 +70,18 @@ public final class Inspect {
             for (String r : c.reasons()) System.out.println("            - " + r);
         }
         for (String e : errors) System.out.println("ERROR     " + e);
+        int mixin = 0, atOnly = 0, other = 0;
+        for (Classification c : results) {
+            if (c.tier() != HotLoadTier.RESTART) continue;
+            if (!c.jar().mixinConfigs().isEmpty()) mixin++;
+            else if (!c.jar().accessTransformers().isEmpty() && !c.jar().hasCoremods() && c.jar().loaderServices().isEmpty()
+                    && !c.jar().isLibrary()) atOnly++;
+            else other++;
+        }
         System.out.println();
         System.out.printf("%d jars: %d live (in world), %d from title screen, %d need restart%s%n", jars.size(),
                 counts.getOrDefault(HotLoadTier.LIVE, 0), counts.getOrDefault(HotLoadTier.MAIN_MENU, 0),
                 counts.getOrDefault(HotLoadTier.RESTART, 0), errors.isEmpty() ? "" : ", " + errors.size() + " unreadable");
+        System.out.printf("restart causes: %d use Mixins, %d only access transformers, %d other%n", mixin, atOnly, other);
     }
 }

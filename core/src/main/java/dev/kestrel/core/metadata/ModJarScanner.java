@@ -60,7 +60,8 @@ public final class ModJarScanner {
             }
 
             List<String> ats = new ArrayList<>();
-            if (jf.getEntry("META-INF/accesstransformer.cfg") != null) ats.add("META-INF/accesstransformer.cfg");
+            // NeoForge loads META-INF/accesstransformer.cfg by default even without a mods.toml entry.
+            if (hasRules(jf, "META-INF/accesstransformer.cfg")) ats.add("META-INF/accesstransformer.cfg");
 
             boolean coremods = jf.getEntry("META-INF/coremods.json") != null;
             List<String> services = new ArrayList<>();
@@ -86,7 +87,7 @@ public final class ModJarScanner {
                 }
                 for (Config a : listOf(toml, "accessTransformers")) {
                     String f = a.get("file");
-                    if (f != null && !ats.contains(f)) ats.add(f);
+                    if (f != null && !ats.contains(f) && hasRules(jf, f)) ats.add(f);
                 }
             } else if (jarType == null) {
                 jarType = "LIBRARY"; // plain jar with no FML metadata
@@ -95,6 +96,7 @@ public final class ModJarScanner {
             Set<String> refs = new HashSet<>();
             Map<String, Set<String>> entrypoints = new HashMap<>();
             int classCount = 0;
+            boolean dataFiles = false;
             Enumeration<JarEntry> en = jf.entries();
             while (en.hasMoreElements()) {
                 JarEntry e = en.nextElement();
@@ -107,6 +109,7 @@ public final class ModJarScanner {
                         // Obfuscated or unusual class files should not stop the scan.
                     }
                 } else if (!e.isDirectory()) {
+                    if (name.startsWith("data/")) dataFiles = true;
                     for (String p : LOADER_SPI_PREFIXES) {
                         if (name.startsWith(p)) {
                             services.add(name.substring("META-INF/services/".length()));
@@ -117,7 +120,7 @@ public final class ModJarScanner {
             }
 
             return new ModJarInfo(jar, jarType, modLoader, mods, List.copyOf(mixins), List.copyOf(ats),
-                    coremods, List.copyOf(services), nested,
+                    coremods, List.copyOf(services), nested, dataFiles,
                     new BytecodeFacts(Set.copyOf(refs), Map.copyOf(entrypoints), classCount));
         }
     }
@@ -146,6 +149,21 @@ public final class ModJarScanner {
                     List.copyOf(deps)));
         }
         return out;
+    }
+
+    /** An access transformer file only matters if it has at least one rule (many mods ship an empty template). */
+    static boolean hasRules(JarFile jf, String path) throws IOException {
+        JarEntry e = jf.getJarEntry(path);
+        if (e == null) return false;
+        try (var r = new java.io.BufferedReader(new InputStreamReader(jf.getInputStream(e), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int hash = line.indexOf('#');
+                if (hash >= 0) line = line.substring(0, hash);
+                if (!line.isBlank()) return true;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")

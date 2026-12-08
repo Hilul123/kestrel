@@ -60,8 +60,44 @@ class ScannerAndClassifierTest {
     }
 
     @Test
-    void displayTestAloneMarksClientOnly() throws Exception {
-        Classification c = classify(TestJars.mod("hud").displayTest("IGNORE_ALL_VERSION"));
+    void ignoreAllVersionCountsAsClientOnlyWhenItTouchesClientCode() throws Exception {
+        Classification c = classify(TestJars.mod("hud").displayTest("IGNORE_ALL_VERSION")
+                .references("net/minecraft/client/Minecraft"));
+        assertEquals(HotLoadTier.LIVE, c.tier(), c.reasons().toString());
+    }
+
+    @Test
+    void serverOnlyModsUsingIgnoreAllVersionAreNotClientOnly() throws Exception {
+        // Worldgen data mod (real-world case: structure packs shipped as mods).
+        Classification worldgen = classify(TestJars.mod("towns").displayTest("IGNORE_ALL_VERSION")
+                .file("data/towns/worldgen/structure/house.json", "{}"));
+        assertFalse(worldgen.clientOnly());
+        assertEquals(HotLoadTier.MAIN_MENU, worldgen.tier());
+        assertTrue(worldgen.reasons().stream().anyMatch(r -> r.contains("data pack files")), worldgen.reasons().toString());
+
+        // Server commands mod (real-world case: permission/rank mods).
+        Classification commands = classify(TestJars.mod("ranks").displayTest("IGNORE_ALL_VERSION")
+                .references("net/minecraft/client/Minecraft")
+                .references(NF + "event/RegisterCommandsEvent"));
+        assertFalse(commands.clientOnly());
+
+        // No client code at all.
+        assertFalse(classify(TestJars.mod("nothing").displayTest("IGNORE_ALL_VERSION")).clientOnly());
+        assertTrue(classify(TestJars.mod("srvver").displayTest("IGNORE_SERVER_VERSION")).clientOnly());
+    }
+
+    @Test
+    void emptyAccessTransformerFilesAreIgnored() throws Exception {
+        Classification c = classify(TestJars.mod("tmpl").clientDist()
+                .file("META-INF/accesstransformer.cfg", "# Access transformers go here\n\n"));
+        assertTrue(c.jar().accessTransformers().isEmpty());
+        assertEquals(HotLoadTier.LIVE, c.tier(), c.reasons().toString());
+    }
+
+    @Test
+    void clientCommandsAreFineLive() throws Exception {
+        Classification c = classify(TestJars.mod("calc").clientDist()
+                .references(NF + "client/event/RegisterClientCommandsEvent"));
         assertEquals(HotLoadTier.LIVE, c.tier(), c.reasons().toString());
     }
 

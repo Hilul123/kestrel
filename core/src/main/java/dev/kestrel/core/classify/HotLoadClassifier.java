@@ -47,6 +47,8 @@ public final class HotLoadClassifier {
         boolean clientOnly = isClientOnly(jar);
         if (!jar.isLibrary() && !clientOnly)
             menu.add("is not marked client-only, so it may have server-side behaviour");
+        if (jar.hasDataFiles())
+            menu.add("ships data pack files (recipes, loot tables, worldgen or tags), which need a data reload");
         if (!jar.nestedJars().isEmpty())
             menu.add("bundles libraries (" + jar.nestedJars().size() + " nested jar(s)) that are checked against loaded ones");
 
@@ -59,12 +61,22 @@ public final class HotLoadClassifier {
     }
 
     /**
-     * Client-only when every @Mod entrypoint is dist=CLIENT, or every mod in the jar tells
-     * servers to ignore it (displayTest IGNORE_ALL_VERSION / IGNORE_SERVER_VERSION).
+     * Client-only when every @Mod entrypoint is dist=CLIENT, or every mod says the server
+     * version doesn't matter (IGNORE_SERVER_VERSION). IGNORE_ALL_VERSION is also used by
+     * server-only mods (commands, worldgen), so it only counts when the jar has no data files,
+     * touches client classes and shows no server-side work.
      */
     static boolean isClientOnly(ModJarInfo jar) {
         if (jar.mods().isEmpty()) return false;
         if (jar.bytecode().allEntrypointsClientOnly()) return true;
-        return jar.mods().stream().allMatch(ModEntry::declaresServerIndependent);
+        if (jar.mods().stream().allMatch(m -> "IGNORE_SERVER_VERSION".equals(m.displayTest()))) return true;
+        if (!jar.mods().stream().allMatch(ModEntry::declaresServerIndependent)) return false;
+        if (jar.hasDataFiles()) return false;
+        boolean touchesClient = false;
+        for (String t : jar.bytecode().referencedTypes()) {
+            if (Signals.isServerSideType(t)) return false;
+            if (t.startsWith("net/minecraft/client/")) touchesClient = true;
+        }
+        return touchesClient;
     }
 }

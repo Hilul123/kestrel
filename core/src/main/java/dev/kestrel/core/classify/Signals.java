@@ -39,7 +39,19 @@ final class Signals {
             NF + "client/event/RegisterKeyMappingsEvent",
             NF + "client/event/RegisterGuiLayersEvent",
             NF + "client/event/AddClientReloadListenersEvent",
-            NF + "client/event/RegisterClientReloadListenersEvent");
+            NF + "client/event/RegisterClientReloadListenersEvent",
+            // Game-bus event, fired whenever the client command tree is rebuilt (e.g. on join).
+            NF + "client/event/RegisterClientCommandsEvent");
+
+    /** References that show a mod does work on the logical server. */
+    static boolean isServerSideType(String type) {
+        return MAIN_MENU_TYPES.containsKey(type)
+                || type.startsWith(NF + "event/server/")
+                || type.equals(NF + "event/RegisterCommandsEvent")
+                || type.equals(NF + "event/tick/ServerTickEvent")
+                || type.startsWith(NF + "event/tick/ServerTickEvent$")
+                || type.equals(NF + "event/AddReloadListenerEvent");
+    }
 
     static boolean isClientRegistrationEvent(String type) {
         if (!type.startsWith(NF + "client/event/")) return false;

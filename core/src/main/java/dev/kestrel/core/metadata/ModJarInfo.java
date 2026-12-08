@@ -18,6 +18,8 @@ public record ModJarInfo(
         List<String> loaderServices,
         /** Paths of nested jars declared in META-INF/jarjar/metadata.json. */
         List<String> nestedJars,
+        /** True when the jar ships data pack files (data/...): recipes, loot tables, worldgen, tags. */
+        boolean hasDataFiles,
         BytecodeFacts bytecode) {
 
     public boolean isLibrary() { return !"MOD".equals(jarType); }
