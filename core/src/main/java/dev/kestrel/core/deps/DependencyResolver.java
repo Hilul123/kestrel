@@ -25,6 +25,10 @@ import java.util.Set;
 public final class DependencyResolver {
 
     public LoadPlan resolve(List<Classification> batch, Map<String, LoadedMod> loaded) {
+        return resolve(batch, loaded, VersionRules.NONE);
+    }
+
+    public LoadPlan resolve(List<Classification> batch, Map<String, LoadedMod> loaded, VersionRules rules) {
         Map<String, Classification> byModId = new HashMap<>();
         Map<String, String> batchVersions = new HashMap<>();
         Map<Classification, String> problems = new LinkedHashMap<>();
@@ -50,7 +54,7 @@ public final class DependencyResolver {
         Map<Classification, HotLoadTier> tiers = new LinkedHashMap<>();
         for (Classification c : batch) {
             if (problems.containsKey(c)) continue;
-            String err = checkDependencies(c, loaded, batchVersions);
+            String err = checkDependencies(c, loaded, batchVersions, rules);
             if (err != null) problems.put(c, err);
         }
         // Problems propagate to dependents.
@@ -109,18 +113,21 @@ public final class DependencyResolver {
         return out;
     }
 
-    private static String checkDependencies(Classification c, Map<String, LoadedMod> loaded, Map<String, String> batch) {
+    private static String checkDependencies(Classification c, Map<String, LoadedMod> loaded, Map<String, String> batch,
+                                            VersionRules rules) {
         for (ModEntry m : c.jar().mods()) {
             for (DependencyInfo d : m.dependencies()) {
                 if (d.side() == Side.SERVER) continue;
+                boolean softened = rules.isSoftened(m.modId(), d.modId());
                 String have = batch.containsKey(d.modId()) ? batch.get(d.modId())
                         : loaded.containsKey(d.modId()) ? loaded.get(d.modId()).version() : null;
                 if (d.isIncompatible()) {
-                    if (have != null && inRange(have, d.versionRange()))
+                    if (!softened && have != null && inRange(have, d.versionRange()))
                         return "incompatible with '" + d.modId() + "' " + have;
                 } else if (d.isRequired()) {
                     if (have == null) return "missing required mod '" + d.modId() + "' " + d.versionRange();
-                    if (!inRange(have, d.versionRange()))
+                    if (!softened && !inRange(have, d.versionRange())
+                            && rules.alsoAccepted().getOrDefault(d.modId(), List.of()).stream().noneMatch(v -> inRange(v, d.versionRange())))
                         return "needs '" + d.modId() + "' " + d.versionRange() + " but " + have + " is present";
                 }
             }
@@ -130,6 +137,7 @@ public final class DependencyResolver {
 
     static boolean inRange(String version, String range) {
         if (range == null || range.isBlank() || range.equals("*")) return true;
+        if ("0.0NONE".equals(version)) return true; // FML accepts mods with no version set
         try {
             return VersionRange.createFromVersionSpec(range).containsVersion(new DefaultArtifactVersion(version));
         } catch (InvalidVersionSpecificationException e) {

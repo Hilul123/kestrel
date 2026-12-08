@@ -2,6 +2,7 @@ package dev.kestrel.neoforge;
 
 import dev.kestrel.core.classify.HotLoadTier;
 import dev.kestrel.core.deps.LoadedMod;
+import dev.kestrel.core.deps.VersionRules;
 import dev.kestrel.core.metadata.EntryClass;
 import dev.kestrel.core.metadata.ModEntry;
 import dev.kestrel.core.metadata.ModJarInfo;
@@ -48,6 +49,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -70,16 +72,43 @@ final class NeoForgeBridge implements GameBridge {
         final Set<Object> guiLayerNames = new HashSet<>();
         final List<PreparableReloadListener> reloadListeners = new ArrayList<>();
         boolean hasPack;
+        boolean registeredContent;
         ListenerGuard.Fuse fuse;
     }
 
     private final Map<HotMod, Footprint> footprints = new IdentityHashMap<>();
     private final Map<String, LoadedMod> loaded = new ConcurrentHashMap<>();
     private volatile GameState state = GameState.LOADING;
+    private final VersionRules versionRules;
 
     NeoForgeBridge() {
         ModList.get().forEachModContainer((id, c) ->
                 loaded.put(id, LoadedMod.atStartup(id, c.getModInfo().getVersion().toString())));
+        versionRules = readVersionRules();
+    }
+
+    @Override
+    public VersionRules versionRules() {
+        return versionRules;
+    }
+
+    /** FML's VersionSupportMatrix (1.21 mods on 1.21.1) and fml.toml dependency overrides. */
+    private static VersionRules readVersionRules() {
+        Map<String, List<String>> also = new HashMap<>();
+        try {
+            Map<String, List<?>> matrix = Reflect.get(net.neoforged.fml.loading.VersionSupportMatrix.class, null, "overrideVersions");
+            matrix.forEach((key, versions) -> {
+                if (key.startsWith("mod."))
+                    also.put(key.substring(4), versions.stream().map(Object::toString).toList());
+            });
+        } catch (RuntimeException e) {
+            KestrelMod.LOG.warn("Kestrel: couldn't read FML's version support matrix", e);
+        }
+        Map<String, Set<String>> softened = new HashMap<>();
+        net.neoforged.fml.loading.FMLConfig.getDependencyOverrides().forEach((modId, overrides) -> {
+            for (var o : overrides) if (o.remove()) softened.computeIfAbsent(modId, k -> new HashSet<>()).add(o.modId());
+        });
+        return new VersionRules(Map.copyOf(also), Map.copyOf(softened));
     }
 
     // ------------------------------------------------------------------ GameBridge
@@ -114,7 +143,7 @@ final class NeoForgeBridge implements GameBridge {
 
     @Override
     public HotLoadTier maxSupportedTier() {
-        return HotLoadTier.LIVE;
+        return HotLoadTier.MAIN_MENU;
     }
 
     @Override
@@ -140,7 +169,9 @@ final class NeoForgeBridge implements GameBridge {
         // configs to be loaded and setup to have run before any game event reaches them, and a
         // render frame between these steps would deliver events to a half-initialised mod.
         // The expensive part (reading and defining classes) already happened on a worker.
+        boolean content = mod.tier() == HotLoadTier.MAIN_MENU;
         steps.add(BudgetedTask.once(() -> {
+            if (content) requireTitleScreen();
             footprints.put(mod, fp);
             try {
                 for (ModEntry entry : jar.mods()) fp.containers.add(createContainer(mod, entry));
@@ -148,6 +179,10 @@ final class NeoForgeBridge implements GameBridge {
                 for (HotModContainer c : fp.containers) {
                     loadConfigs(c);
                     addToModList(c);
+                }
+                if (content) {
+                    fp.registeredContent = true;
+                    ContentLoader.registerContent(fp.containers);
                 }
                 for (HotModContainer c : fp.containers) {
                     lifecycle(c, FMLCommonSetupEvent::new);
@@ -159,6 +194,8 @@ final class NeoForgeBridge implements GameBridge {
                 // Leave nothing of the failed mod behind in the running game.
                 undo(mod, fp);
                 footprints.remove(mod);
+                if (fp.registeredContent)
+                    throw new IllegalStateException(e.getMessage() + " (some of its blocks/items may already be registered; restart the game before playing)", e);
                 throw e;
             }
             for (ModEntry entry : jar.mods())
@@ -169,7 +206,7 @@ final class NeoForgeBridge implements GameBridge {
                 KestrelMod.LOG.warn("Kestrel: crash guard unavailable for {}; errors in it will crash the game", mod.primaryModId(), e);
             }
         }));
-        if (jar.hasAssets()) {
+        if (jar.hasAssets() || jar.hasDataFiles() || content) {
             steps.add(BudgetedTask.once(() -> {
                 HotPacks.add(jar.mods().get(0).modId(), jar.displayName(), jar.path());
                 fp.hasPack = true;
@@ -269,7 +306,7 @@ final class NeoForgeBridge implements GameBridge {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends Event & IModBusEvent> void postTo(ModContainer c, Event e) {
+    static <T extends Event & IModBusEvent> void postTo(ModContainer c, Event e) {
         c.acceptEvent((T) e);
     }
 
@@ -355,6 +392,13 @@ final class NeoForgeBridge implements GameBridge {
             }
         });
         return steps;
+    }
+
+    /** Content can only be registered with no world open; the state may have changed since the check. */
+    private static void requireTitleScreen() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null || mc.getSingleplayerServer() != null || mc.getConnection() != null)
+            throw new IllegalStateException("a world was opened before loading finished; it will load next time you're at the title screen");
     }
 
     // ------------------------------------------------------------------ crash guard

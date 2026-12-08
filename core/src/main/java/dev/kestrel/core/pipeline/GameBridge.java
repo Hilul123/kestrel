@@ -2,6 +2,7 @@ package dev.kestrel.core.pipeline;
 
 import dev.kestrel.core.classify.HotLoadTier;
 import dev.kestrel.core.deps.LoadedMod;
+import dev.kestrel.core.deps.VersionRules;
 import dev.kestrel.core.sched.BudgetedTask;
 
 import java.util.List;
@@ -31,6 +32,9 @@ public interface GameBridge {
     List<BudgetedTask> deactivationSteps(HotMod mod);
 
     void notify(Notice notice);
+
+    /** The loader's extra version leniency (FML's support matrix and dependency overrides). */
+    default VersionRules versionRules() { return VersionRules.NONE; }
 
     /**
      * The strictest tier this bridge knows how to load. Jars above it are treated as

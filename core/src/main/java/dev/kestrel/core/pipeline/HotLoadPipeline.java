@@ -136,7 +136,7 @@ public final class HotLoadPipeline implements AutoCloseable {
     private void evaluate() {
         if (pending.isEmpty()) return;
         GameState state = bridge.state();
-        LoadPlan plan = resolver.resolve(List.copyOf(pending.values()), bridge.loadedMods());
+        LoadPlan plan = resolver.resolve(List.copyOf(pending.values()), bridge.loadedMods(), bridge.versionRules());
 
         plan.problems().forEach((c, why) ->
                 tellOnce(Notice.Level.ERROR, c.jar().path(), "Can't load " + c.jar().displayName() + ": " + why));

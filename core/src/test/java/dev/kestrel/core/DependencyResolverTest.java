@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import dev.kestrel.core.deps.VersionRules;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,6 +59,18 @@ class DependencyResolverTest {
         LoadPlan plan = resolver.resolve(List.of(a, b), loaded);
         assertTrue(plan.order().isEmpty());
         assertTrue(plan.problems().get(b).contains("depends on 'a'"));
+    }
+
+    @Test
+    void appliesLoaderLeniency() throws Exception {
+        loaded.put("minecraft", LoadedMod.atStartup("minecraft", "1.21.1"));
+        // Real case from ATM10: Additional Lights declares minecraft [1.21,1.21.1), FML still loads it on 1.21.1.
+        Classification lights = c(TestJars.mod("lights").dependsOn("minecraft", "required", "[1.21,1.21.1)", "BOTH"));
+        Classification picky = c(TestJars.mod("picky").dependsOn("neoforge", "required", "[99,)", "BOTH"));
+        assertFalse(resolver.resolve(List.of(lights), loaded).problems().isEmpty(), "strict check rejects it");
+        VersionRules rules = new VersionRules(Map.of("minecraft", List.of("1.21")), Map.of("picky", Set.of("neoforge")));
+        LoadPlan plan = resolver.resolve(List.of(lights, picky), loaded, rules);
+        assertTrue(plan.problems().isEmpty(), plan.problems().toString());
     }
 
     @Test

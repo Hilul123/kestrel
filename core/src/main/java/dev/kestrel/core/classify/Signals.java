@@ -12,6 +12,15 @@ final class Signals {
 
     static final String NF = "net/neoforged/neoforge/";
 
+    /**
+     * Creating whole new registries or data map types: the set of registries is fixed once the
+     * game has started (and is negotiated with servers), so these need a restart.
+     */
+    static final Map<String, String> RESTART_TYPES = Map.of(
+            NF + "registries/NewRegistryEvent", "creates new registries",
+            NF + "registries/DataPackRegistryEvent$NewRegistry", "creates new data pack registries",
+            NF + "registries/datamaps/RegisterDataMapTypesEvent", "registers new data map types");
+
     /** Registering into registries, sync'd data or network channels: only safe with no world loaded. */
     static final Map<String, String> MAIN_MENU_TYPES = Map.ofEntries(
             Map.entry(NF + "registries/DeferredRegister", "adds registry entries (DeferredRegister)"),
@@ -20,9 +29,6 @@ final class Signals {
             Map.entry(NF + "registries/DeferredRegister$DataComponents", "adds data components"),
             Map.entry(NF + "registries/DeferredRegister$Entities", "adds entity types"),
             Map.entry(NF + "registries/RegisterEvent", "adds registry entries (RegisterEvent)"),
-            Map.entry(NF + "registries/NewRegistryEvent", "creates new registries"),
-            Map.entry(NF + "registries/DataPackRegistryEvent$NewRegistry", "creates datapack registries"),
-            Map.entry(NF + "registries/datamaps/RegisterDataMapTypesEvent", "registers data map types"),
             Map.entry(NF + "network/event/RegisterPayloadHandlersEvent", "registers network payloads"),
             Map.entry(NF + "network/registration/PayloadRegistrar", "registers network payloads"),
             Map.entry(NF + "capabilities/RegisterCapabilitiesEvent", "registers capabilities"),
