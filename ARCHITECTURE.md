@@ -143,7 +143,34 @@ restart, upgrade in place, unload, late-arriving dependency).
 | **M1 (done)** | Core library, classifier, `kestrel-inspect`, tests. | `./gradlew test` passes; the inspect tool runs on a real mods folder. |
 | **M2: live tier in game** | NeoForge 21.1 (Minecraft 1.21.1) dev environment (ModDevGradle, Java 21). Implement `GameBridge` for LIVE: create a mod container late, attach its mod event bus, construct the mod, fire client setup, key mapping, GUI layer and reload-listener events for that mod only, add its assets as a resource pack and reload them; reverse all of it on unload. Decide hooks vs FML patch set. | Drop a client-only HUD mod into `mods/` while in a world: it appears. Delete it: it's gone. Still able to join a NeoForge server. |
 | **M3: title-screen tier** | Registry unfreeze and refreeze, `RegisterEvent` for the new mod, payload registration, full resource and data reload, cache rebuilds, hold world joins while busy. | Add a small content mod at the title screen, create a world, the new block exists. Join a server running the same mods. |
-| **M4: usable product** | Installer and launcher profile, in-game Kestrel screen (tiers, pending jars, overrides), crash guard and rollback, per-mod main-thread profiler. | Someone else can install it and use it. |
+| **M4: usable product** | In-game Kestrel screen (loaded, waiting, next-launch and failed jars with reasons; switch live mods off), quick asset loading for small mods, per-mod main-thread time view, access-transformer research (below). Still to do: installer/launcher profile, per-jar overrides. | Someone else can install it and use it. |
 | **M5: compatibility** | Run `kestrel-inspect` and live tests over popular 1.21.1 packs (e.g. ATM10), widen the late-fired event set, compatibility fixes for mods that cache at startup, server "load missing mods and reconnect" helper. | Published compatibility numbers. |
 | **M6: 26.x** | Second game bridge for Minecraft 26.x / NeoForge 26.3 (Java 25). | Same M2/M3 checks pass on 26.x. |
 | Later | Optional: reload MAIN_MENU-style mods on a dedicated server with no players online. | |
+
+## Research: mods that need a restart only because of access transformers
+
+In ATM10, 85 of 399 restart-only jars had no Mixins, coremods or loader services: only an
+access transformer (AT). An AT edits the access flags of game classes as they first load, so it
+can't apply to a game that is already running. But the AT only exists so the mod's *own* code
+can reach something private; the mod's own code is still loaded late, so that side can change.
+
+For each AT line, `kestrel-inspect` now looks at how the mod's classes use the target
+(`core/.../at/AtRescueAnalyzer`) and sorts it into:
+
+- **unused**: the code never touches it (common: copied AT templates, or for compat code paths);
+- **covered**: another installed mod's AT already opens the same member, so it is open in the
+  running game anyway (NeoForge's own AT opens many more, so the offline count is a lower bound);
+- **rewrite**: the mod only reads or writes a field or calls a method or constructor. When Kestrel
+  defines the hot class it can replace that instruction with an `invokedynamic` whose bootstrap
+  gets a `MethodHandle` through `MethodHandles.privateLookupIn` (Minecraft's packages are open in
+  NeoForge's module layer, which Kestrel's own reflection already relies on). After the first
+  call the JIT treats it like a direct access, so there is no lasting cost;
+- **hard**: the mod extends a class, overrides a method or calls a `super(...)` constructor that
+  only the AT opens, or writes a static final field. That needs the game class itself changed,
+  so these mods keep needing a restart.
+
+A mod is rescuable when none of its lines are hard. At load time Kestrel would also check each
+target in the running game first (by reflection), since everything already public needs no
+rewrite at all. Next step: run the new report on ATM10 for real numbers, then implement the
+rewrite in `HotModClassLoader` for the "rewrite" cases if the numbers justify it.
