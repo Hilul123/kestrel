@@ -1,6 +1,5 @@
 package dev.kestrel.neoforge;
 
-import net.neoforged.bus.ConsumerEventHandler;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventListener;
 import net.neoforged.bus.api.IEventBus;
@@ -49,9 +48,8 @@ final class ListenerGuard {
         }
     }
 
-    private record Guarded(EventListener inner, Fuse fuse) implements Consumer<Event> {
-        @Override
-        public void accept(Event event) {
+    private static WrappingListener.Body guarded(Fuse fuse) {
+        return (inner, event) -> {
             if (fuse.blown) return;
             long start = System.nanoTime();
             try {
@@ -61,7 +59,7 @@ final class ListenerGuard {
             } finally {
                 fuse.nanos.add(System.nanoTime() - start);
             }
-        }
+        };
     }
 
     /** Our replacement handlers, so a listener is never wrapped twice. */
@@ -71,7 +69,7 @@ final class ListenerGuard {
     static int guard(IEventBus bus, ClassLoader hot, Fuse fuse) {
         return replace(bus, (owner, l) -> {
             if (ownerLoader(owner) != hot || WRAPPED.contains(l)) return null;
-            EventListener replacement = new ConsumerEventHandler(new Guarded(l, fuse));
+            EventListener replacement = new WrappingListener(l, guarded(fuse));
             WRAPPED.add(replacement);
             return replacement;
         }).size();

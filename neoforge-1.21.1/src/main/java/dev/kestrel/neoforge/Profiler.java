@@ -3,8 +3,6 @@ package dev.kestrel.neoforge;
 import dev.kestrel.core.load.HotModClassLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.LayeredDraw;
-import net.neoforged.bus.ConsumerEventHandler;
-import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventListener;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.gui.GuiLayerManager;
@@ -16,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Consumer;
 
 /**
  * Per-mod game-thread time, counted in game-bus event listeners and HUD layers. Hot-loaded mods
@@ -53,16 +50,15 @@ final class Profiler {
         return measuringAll() ? (int) Math.max(0, (endsAtTick - ticks + 19) / 20) : 0;
     }
 
-    private record Timed(EventListener inner, LongAdder meter) implements Consumer<Event> {
-        @Override
-        public void accept(Event event) {
+    private static WrappingListener.Body timed(LongAdder meter) {
+        return (inner, event) -> {
             long start = System.nanoTime();
             try {
                 inner.invoke(event);
             } finally {
                 meter.add(System.nanoTime() - start);
             }
-        }
+        };
     }
 
     private record TimedLayer(LayeredDraw.Layer inner, LongAdder meter) implements LayeredDraw.Layer {
@@ -87,7 +83,7 @@ final class Profiler {
                 if (c.getClassLoader() instanceof HotModClassLoader) return null;
                 String id = modOf(c, moduleToMod);
                 if (id == null || id.equals(KestrelMod.MODID)) return null;
-                return new ConsumerEventHandler(new Timed(l, meter(id)));
+                return new WrappingListener(l, timed(meter(id)));
             });
             Map<EventListener, EventListener> back = new java.util.IdentityHashMap<>();
             swaps.forEach((original, timed) -> back.put(timed, original));
