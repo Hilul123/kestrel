@@ -125,6 +125,13 @@ class ScannerAndClassifierTest {
     }
 
     @Test
+    void newRegistriesNeedRestart() throws Exception {
+        Classification c = classify(TestJars.mod("newreg").references(NF + "registries/NewRegistryEvent"));
+        assertEquals(HotLoadTier.RESTART, c.tier());
+        assertTrue(c.reasons().contains("creates new registries"), c.reasons().toString());
+    }
+
+    @Test
     void clientModWithRenderersNeedsTitleScreen() throws Exception {
         Classification c = classify(TestJars.mod("skins").clientDist()
                 .references(NF + "client/event/EntityRenderersEvent$RegisterRenderers"));

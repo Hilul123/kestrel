@@ -19,8 +19,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Serves the assets of hot-loaded mods as resource packs. One pack source is registered at
- * startup; it lists whatever hot mods are active each time the pack list is reloaded.
+ * Serves hot-loaded mods' assets (client resources) and data (recipes, loot, tags, worldgen) as
+ * required packs. One pack source per pack type is registered at startup; it lists whatever hot
+ * mods are active each time a pack list is built, which for data is every world load.
  */
 final class HotPacks {
     private HotPacks() {}
@@ -30,14 +31,14 @@ final class HotPacks {
     private static final Map<String, Entry> ACTIVE = new ConcurrentHashMap<>();
 
     static void onAddPackFinders(AddPackFindersEvent event) {
-        if (event.getPackType() != PackType.CLIENT_RESOURCES) return;
+        PackType type = event.getPackType();
         event.addRepositorySource(consumer -> ACTIVE.forEach((modId, entry) -> {
             try {
                 var location = new PackLocationInfo("kestrel/" + modId, Component.literal(entry.name()),
                         PackSource.DEFAULT, Optional.empty());
                 Pack pack = ResourcePackLoader.readWithOptionalMeta(location,
                         new PathPackResources.PathResourcesSupplier(entry.fs().getPath("/")),
-                        PackType.CLIENT_RESOURCES,
+                        type,
                         new PackSelectionConfig(true, Pack.Position.TOP, false));
                 consumer.accept(pack);
             } catch (IOException | RuntimeException e) {

@@ -70,6 +70,7 @@ final class NeoForgeBridge implements GameBridge {
         final Set<Object> guiLayerNames = new HashSet<>();
         final List<PreparableReloadListener> reloadListeners = new ArrayList<>();
         boolean hasPack;
+        boolean registeredContent;
         ListenerGuard.Fuse fuse;
     }
 
@@ -114,7 +115,7 @@ final class NeoForgeBridge implements GameBridge {
 
     @Override
     public HotLoadTier maxSupportedTier() {
-        return HotLoadTier.LIVE;
+        return HotLoadTier.MAIN_MENU;
     }
 
     @Override
@@ -140,7 +141,9 @@ final class NeoForgeBridge implements GameBridge {
         // configs to be loaded and setup to have run before any game event reaches them, and a
         // render frame between these steps would deliver events to a half-initialised mod.
         // The expensive part (reading and defining classes) already happened on a worker.
+        boolean content = mod.tier() == HotLoadTier.MAIN_MENU;
         steps.add(BudgetedTask.once(() -> {
+            if (content) requireTitleScreen();
             footprints.put(mod, fp);
             try {
                 for (ModEntry entry : jar.mods()) fp.containers.add(createContainer(mod, entry));
@@ -148,6 +151,10 @@ final class NeoForgeBridge implements GameBridge {
                 for (HotModContainer c : fp.containers) {
                     loadConfigs(c);
                     addToModList(c);
+                }
+                if (content) {
+                    fp.registeredContent = true;
+                    ContentLoader.registerContent(fp.containers);
                 }
                 for (HotModContainer c : fp.containers) {
                     lifecycle(c, FMLCommonSetupEvent::new);
@@ -159,6 +166,8 @@ final class NeoForgeBridge implements GameBridge {
                 // Leave nothing of the failed mod behind in the running game.
                 undo(mod, fp);
                 footprints.remove(mod);
+                if (fp.registeredContent)
+                    throw new IllegalStateException(e.getMessage() + " (some of its blocks/items may already be registered; restart the game before playing)", e);
                 throw e;
             }
             for (ModEntry entry : jar.mods())
@@ -169,7 +178,7 @@ final class NeoForgeBridge implements GameBridge {
                 KestrelMod.LOG.warn("Kestrel: crash guard unavailable for {}; errors in it will crash the game", mod.primaryModId(), e);
             }
         }));
-        if (jar.hasAssets()) {
+        if (jar.hasAssets() || jar.hasDataFiles() || content) {
             steps.add(BudgetedTask.once(() -> {
                 HotPacks.add(jar.mods().get(0).modId(), jar.displayName(), jar.path());
                 fp.hasPack = true;
@@ -269,7 +278,7 @@ final class NeoForgeBridge implements GameBridge {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends Event & IModBusEvent> void postTo(ModContainer c, Event e) {
+    static <T extends Event & IModBusEvent> void postTo(ModContainer c, Event e) {
         c.acceptEvent((T) e);
     }
 
@@ -355,6 +364,13 @@ final class NeoForgeBridge implements GameBridge {
             }
         });
         return steps;
+    }
+
+    /** Content can only be registered with no world open; the state may have changed since the check. */
+    private static void requireTitleScreen() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null || mc.getSingleplayerServer() != null || mc.getConnection() != null)
+            throw new IllegalStateException("a world was opened before loading finished; it will load next time you're at the title screen");
     }
 
     // ------------------------------------------------------------------ crash guard

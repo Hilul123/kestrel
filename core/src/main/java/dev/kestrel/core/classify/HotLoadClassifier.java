@@ -35,6 +35,8 @@ public final class HotLoadClassifier {
         Set<String> seen = new TreeSet<>();
         Set<String> clientEvents = new TreeSet<>();
         for (String type : jar.bytecode().referencedTypes()) {
+            String hard = Signals.RESTART_TYPES.get(type);
+            if (hard != null && !restart.contains(hard)) restart.add(hard);
             String why = Signals.MAIN_MENU_TYPES.get(type);
             if (why != null) seen.add(why);
             if (Signals.isClientRegistrationEvent(type) && !Signals.LIVE_SUPPORTED_CLIENT_EVENTS.contains(type))
