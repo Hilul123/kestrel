@@ -11,6 +11,10 @@ authors="Tim Stahl"
 # Client-only: servers neither need nor see it.
 displayTest="IGNORE_ALL_VERSION"
 
+# Optional speed-ups for other mods (JEI search cache). Each one switches itself off if its target is missing.
+[[mixins]]
+config="kestrel.mixins.json"
+
 [[dependencies.kestrel]]
 modId="neoforge"
 type="required"

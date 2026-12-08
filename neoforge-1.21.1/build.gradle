@@ -20,7 +20,16 @@ neoForge {
     }
 }
 
+repositories {
+    // JEI, only to compile Kestrel's optional JEI cache against; not bundled.
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
 dependencies {
+    compileOnly "mezz.jei:jei-1.21.1-neoforge:${project.jei_version}"
     // Core's own libraries (night-config, ASM, maven-artifact, Gson) already ship with
     // Minecraft/NeoForge, so only Kestrel's classes go into the jar.
     compileOnly project(':core')

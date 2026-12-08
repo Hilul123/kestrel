@@ -28,6 +28,11 @@ public final class KestrelMod {
         modBus.addListener(AddPackFindersEvent.class, HotPacks::onAddPackFinders);
         modBus.addListener(RegisterKeyMappingsEvent.class, e -> e.register(OPEN_SCREEN));
         modBus.addListener(FMLLoadCompleteEvent.class, e -> e.enqueueWork(KestrelClient::start));
+        // Start reading the JEI search cache for this server as soon as we log in, before JEI needs it.
+        if (net.neoforged.fml.ModList.get().isLoaded("jei"))
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                    net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn.class,
+                    e -> dev.kestrel.neoforge.jei.JeiSearchCache.start());
         container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new KestrelScreen(parent));
     }
 }
