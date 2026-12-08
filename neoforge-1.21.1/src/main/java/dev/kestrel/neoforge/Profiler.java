@@ -83,7 +83,7 @@ final class Profiler {
                 if (c.getClassLoader() instanceof HotModClassLoader) return null;
                 String id = modOf(c, moduleToMod);
                 if (id == null || id.equals(KestrelMod.MODID)) return null;
-                return new WrappingListener(l, timed(meter(id)));
+                return WrappingListener.wrap(l, timed(meter(id)));
             });
             Map<EventListener, EventListener> back = new java.util.IdentityHashMap<>();
             swaps.forEach((original, timed) -> back.put(timed, original));

@@ -69,7 +69,7 @@ final class ListenerGuard {
     static int guard(IEventBus bus, ClassLoader hot, Fuse fuse) {
         return replace(bus, (owner, l) -> {
             if (ownerLoader(owner) != hot || WRAPPED.contains(l)) return null;
-            EventListener replacement = new WrappingListener(l, guarded(fuse));
+            EventListener replacement = WrappingListener.wrap(l, guarded(fuse));
             WRAPPED.add(replacement);
             return replacement;
         }).size();

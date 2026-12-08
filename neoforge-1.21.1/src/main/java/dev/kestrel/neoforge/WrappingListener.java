@@ -1,40 +1,28 @@
 package dev.kestrel.neoforge;
 
+import net.neoforged.bus.ConsumerEventHandler;
 import net.neoforged.bus.IWrapperListener;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventListener;
+import net.neoforged.bus.api.ICancellableEvent;
 
 /**
- * An event listener that runs {@code body} around another listener. It keeps the bus's
- * {@link IWrapperListener} contract: for events that can't be cancelled the bus asks for the
- * listener "without check" (a {@code @SubscribeEvent} listener otherwise casts every event to
- * ICancellableEvent), so the wrapper hands out a wrapped copy of the inner listener's unchecked form.
+ * Builds an event listener that runs {@code body} around another listener.
+ * <p>
+ * The bus normally asks a {@code @SubscribeEvent} listener for its "without check" form when the
+ * event can't be cancelled; the checked form casts every event to ICancellableEvent. A wrapper
+ * hides that, so the wrapper picks the right form itself for each event.
  */
-final class WrappingListener extends EventListener implements IWrapperListener {
+final class WrappingListener {
+    private WrappingListener() {}
+
     interface Body {
         void run(EventListener inner, Event event);
     }
 
-    final EventListener inner;
-    private final Body body;
-
-    WrappingListener(EventListener inner, Body body) {
-        this.inner = inner;
-        this.body = body;
-    }
-
-    @Override
-    public void invoke(Event event) {
-        body.run(inner, event);
-    }
-
-    @Override
-    public EventListener getWithoutCheck() {
-        return inner instanceof IWrapperListener w ? new WrappingListener(w.getWithoutCheck(), body) : this;
-    }
-
-    @Override
-    public String toString() {
-        return "Kestrel(" + inner + ")";
+    static EventListener wrap(EventListener inner, Body body) {
+        EventListener unchecked = inner instanceof IWrapperListener w ? w.getWithoutCheck() : inner;
+        return new ConsumerEventHandler(event ->
+                body.run(event instanceof ICancellableEvent ? inner : unchecked, event));
     }
 }
