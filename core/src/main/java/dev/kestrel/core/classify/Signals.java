@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Type names that move a mod into a stricter tier. These target NeoForge 26.3; the names
+ * Type names that move a mod into a stricter tier. Covers NeoForge 21.1 (Minecraft 1.21.1) and 26.x names; they
  * change between Minecraft versions, so this table is the one place to update when porting.
  */
 final class Signals {
@@ -27,7 +27,8 @@ final class Signals {
             Map.entry(NF + "network/registration/PayloadRegistrar", "registers network payloads"),
             Map.entry(NF + "capabilities/RegisterCapabilitiesEvent", "registers capabilities"),
             Map.entry(NF + "event/entity/EntityAttributeCreationEvent", "creates entity attributes"),
-            Map.entry(NF + "event/AddServerReloadListenersEvent", "adds server data reload listeners"));
+            Map.entry(NF + "event/AddReloadListenerEvent", "adds server data reload listeners"), // 21.1
+            Map.entry(NF + "event/AddServerReloadListenersEvent", "adds server data reload listeners")); // 21.4+
 
     /**
      * Mod-bus client events that Kestrel can fire late for a single mod while a world is open.

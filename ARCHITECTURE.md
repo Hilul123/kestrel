@@ -13,9 +13,11 @@ This document says how, and, just as importantly, where it cannot work.
 
 ## Target version
 
-**Minecraft 26.3, NeoForge 26.3.0.x, Java 25.** 26.3 is the newest line with a stable
-(non-beta) NeoForge release (stable since 26.3.0.76, October 2026). Minecraft 26.x ships
-unobfuscated, which makes patching and debugging the game simpler.
+**First target: Minecraft 1.21.1, NeoForge 21.1.x, Java 21.** Most large NeoForge modpacks
+(ATM10 and others) are on 1.21.1, so that is where Kestrel is useful first. Minecraft 26.x
+(NeoForge 26.3, Java 25) follows as a second game bridge. The core module is
+version-independent; only `classify/Signals` (NeoForge class names) and the in-game bridge
+differ per version.
 
 ## The key decision: build on NeoForge, not beside it
 
@@ -139,8 +141,9 @@ restart, upgrade in place, unload, late-arriving dependency).
 | Milestone | Scope | Done when |
 |---|---|---|
 | **M1 (done)** | Core library, classifier, `kestrel-inspect`, tests. | `./gradlew test` passes; the inspect tool runs on a real mods folder. |
-| **M2: live tier in game** | NeoForge 26.3 dev environment (ModDevGradle, Java 25). Implement `GameBridge` for LIVE: create a mod container late, attach its mod event bus, construct the mod, fire client setup, key mapping, GUI layer and reload-listener events for that mod only, add its assets as a resource pack and reload them; reverse all of it on unload. Decide hooks vs FML patch set. | Drop a client-only HUD mod into `mods/` while in a world: it appears. Delete it: it's gone. Still able to join a NeoForge server. |
+| **M2: live tier in game** | NeoForge 21.1 (Minecraft 1.21.1) dev environment (ModDevGradle, Java 21). Implement `GameBridge` for LIVE: create a mod container late, attach its mod event bus, construct the mod, fire client setup, key mapping, GUI layer and reload-listener events for that mod only, add its assets as a resource pack and reload them; reverse all of it on unload. Decide hooks vs FML patch set. | Drop a client-only HUD mod into `mods/` while in a world: it appears. Delete it: it's gone. Still able to join a NeoForge server. |
 | **M3: title-screen tier** | Registry unfreeze and refreeze, `RegisterEvent` for the new mod, payload registration, full resource and data reload, cache rebuilds, hold world joins while busy. | Add a small content mod at the title screen, create a world, the new block exists. Join a server running the same mods. |
 | **M4: usable product** | Installer and launcher profile, in-game Kestrel screen (tiers, pending jars, overrides), crash guard and rollback, per-mod main-thread profiler. | Someone else can install it and use it. |
-| **M5: compatibility** | Run `kestrel-inspect` and live tests over the most popular NeoForge 26.3 mods, widen the late-fired event set, compatibility fixes for mods that cache at startup, server "load missing mods and reconnect" helper. | Published compatibility numbers. |
+| **M5: compatibility** | Run `kestrel-inspect` and live tests over popular 1.21.1 packs (e.g. ATM10), widen the late-fired event set, compatibility fixes for mods that cache at startup, server "load missing mods and reconnect" helper. | Published compatibility numbers. |
+| **M6: 26.x** | Second game bridge for Minecraft 26.x / NeoForge 26.3 (Java 25). | Same M2/M3 checks pass on 26.x. |
 | Later | Optional: reload MAIN_MENU-style mods on a dedicated server with no players online. | |

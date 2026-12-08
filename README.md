@@ -1,6 +1,6 @@
 # Kestrel
 
-A mod loader for Minecraft 26.3 that runs NeoForge mods unchanged but can add them without
+A mod loader for Minecraft 1.21.1 (26.x later) that runs NeoForge mods unchanged but can add them without
 relaunching: client-only mods while you play, content mods from the title screen. Mods that
 rewrite game classes (Mixins and similar) still need a restart.
 
@@ -10,7 +10,7 @@ and the plan.
 
 ## Build and test
 
-Needs a JDK 21 or newer (Minecraft 26.3 itself needs 25).
+Needs a JDK 21 or newer.
 
 ```sh
 ./gradlew test
