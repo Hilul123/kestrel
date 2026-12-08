@@ -26,6 +26,7 @@ final class KestrelClient {
     private final MainThreadBudgetExecutor mainThread = new MainThreadBudgetExecutor(BUDGET_NANOS);
     private final HotLoadPipeline pipeline;
     private GameState lastState;
+    private int ticks;
 
     private KestrelClient(Path cacheDir) {
         ExecutorService workers = WorkerPool.create(WorkerPool.defaultSize());
@@ -70,5 +71,12 @@ final class KestrelClient {
             pipeline.onStateChanged();
         }
         mainThread.runSlice();
+        if (++ticks % 40 == 0) {
+            try {
+                bridge.refreshGuards();
+            } catch (RuntimeException e) {
+                KestrelMod.LOG.warn("Kestrel: couldn't refresh crash guards", e);
+            }
+        }
     }
 }

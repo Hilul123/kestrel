@@ -70,6 +70,7 @@ final class NeoForgeBridge implements GameBridge {
         final Set<Object> guiLayerNames = new HashSet<>();
         final List<PreparableReloadListener> reloadListeners = new ArrayList<>();
         boolean hasPack;
+        ListenerGuard.Fuse fuse;
     }
 
     private final Map<HotMod, Footprint> footprints = new IdentityHashMap<>();
@@ -162,6 +163,11 @@ final class NeoForgeBridge implements GameBridge {
             }
             for (ModEntry entry : jar.mods())
                 loaded.put(entry.modId(), new LoadedMod(entry.modId(), entry.version(), true, mod.tier()));
+            try {
+                installGuards(mod, fp);
+            } catch (RuntimeException e) {
+                KestrelMod.LOG.warn("Kestrel: crash guard unavailable for {}; errors in it will crash the game", mod.primaryModId(), e);
+            }
         }));
         if (jar.hasAssets()) {
             steps.add(BudgetedTask.once(() -> {
@@ -349,6 +355,44 @@ final class NeoForgeBridge implements GameBridge {
             }
         });
         return steps;
+    }
+
+    // ------------------------------------------------------------------ crash guard
+
+    /**
+     * From here on, an exception in one of the mod's game-bus listeners or HUD layers switches
+     * the mod's listeners off and shows a toast, instead of crashing the game.
+     */
+    private void installGuards(HotMod mod, Footprint fp) {
+        String id = mod.primaryModId();
+        fp.fuse = new ListenerGuard.Fuse(id, t -> {
+            KestrelMod.LOG.error("Kestrel: hot-loaded mod {} threw an error; its event listeners are now off", id, t);
+            notify(new Notice(Notice.Level.ERROR, mod.classification().jar().displayName()
+                    + " hit an error and was paused. Remove and re-add the jar to retry. Details in latest.log."));
+        });
+        ListenerGuard.guard(NeoForge.EVENT_BUS, mod.classLoader(), fp.fuse);
+        List<GuiLayerManager.NamedLayer> layers = guiLayers(Minecraft.getInstance());
+        for (int i = 0; i < layers.size(); i++) {
+            var named = layers.get(i);
+            if (!fp.guiLayerNames.contains(named.name())) continue;
+            var inner = named.layer();
+            ListenerGuard.Fuse fuse = fp.fuse;
+            layers.set(i, new GuiLayerManager.NamedLayer(named.name(), (graphics, delta) -> {
+                if (fuse.blown) return;
+                try {
+                    inner.render(graphics, delta);
+                } catch (Throwable t) {
+                    fuse.blow(t);
+                }
+            }));
+        }
+    }
+
+    /** Mods can add listeners later (e.g. when joining a world); guard those too. Game thread. */
+    void refreshGuards() {
+        footprints.forEach((mod, fp) -> {
+            if (fp.fuse != null) ListenerGuard.guard(NeoForge.EVENT_BUS, mod.classLoader(), fp.fuse);
+        });
     }
 
     /** Reverses everything a (possibly half-finished) activation did, except the resource pack. */
