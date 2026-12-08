@@ -4,17 +4,32 @@ A mod loader for Minecraft 1.21.1 (26.x later) that runs NeoForge mods unchanged
 relaunching: client-only mods while you play, content mods from the title screen. Mods that
 rewrite game classes (Mixins and similar) still need a restart.
 
-Status: **milestone 1**, the loader-independent core and an inspection tool. It does not run
-inside Minecraft yet. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits
-and the plan.
+Status: **milestone 2 (experimental)**. The NeoForge 1.21.1 mod can live-load client-only
+mods while you play. Mods that add content or use Mixins are still picked up on the next
+launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits and the plan.
+
+## Try it in a 1.21.1 modpack (e.g. ATM10)
+
+1. Download the `kestrel-neoforge-1.21.1` artifact from the latest successful run on the
+   repository's **Actions** tab and unzip it.
+2. Put `kestrel-neoforge-1.21.1-<version>.jar` in the instance's `mods` folder, then start the
+   pack normally.
+3. Join a world. Drop a client-only mod (one `kestrel-inspect` lists as `LIVE`) into the
+   `mods` folder. Within a few seconds a toast says it loaded. Delete the jar to unload it.
+4. If something goes wrong, `logs/latest.log` has every Kestrel message (search for `Kestrel`).
+
+Keep a backup of the instance: this is an early build.
 
 ## Build and test
 
 Needs a JDK 21 or newer.
 
 ```sh
-./gradlew test
+./gradlew build                     # core + NeoForge mod (needs maven.neoforged.net)
+./gradlew -Pkestrel.coreOnly test   # core only
 ```
+
+The mod jar ends up in `neoforge-1.21.1/build/libs/`.
 
 ## See what Kestrel could hot-load in your mods folder
 
@@ -39,6 +54,7 @@ RESTART   client PERFMOD  [perfmod-1.0.0.jar]
 ## Layout
 
 ```
+neoforge-1.21.1/  the in-game mod for Minecraft 1.21.1 (GameBridge implementation)
 core/        loader-independent core (no Minecraft dependency)
   metadata/  jar + neoforge.mods.toml + bytecode scanning
   classify/  LIVE / MAIN_MENU / RESTART classification
