@@ -20,6 +20,8 @@ public record ModJarInfo(
         List<String> nestedJars,
         /** True when the jar ships data pack files (data/...): recipes, loot tables, worldgen, tags. */
         boolean hasDataFiles,
+        /** True when the jar ships client assets (assets/...): textures, models, lang, sounds. */
+        boolean hasAssets,
         BytecodeFacts bytecode) {
 
     public boolean isLibrary() { return !"MOD".equals(jarType); }

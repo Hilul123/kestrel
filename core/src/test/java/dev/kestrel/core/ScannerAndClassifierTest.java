@@ -47,6 +47,22 @@ class ScannerAndClassifierTest {
         assertTrue(info.bytecode().references(NF + "client/event/RegisterKeyMappingsEvent"));
         assertEquals(Set.of("CLIENT"), info.bytecode().modEntrypoints().get(TestJars.mainClass("minihud")));
         assertTrue(info.bytecode().allEntrypointsClientOnly());
+        assertEquals("minihud", info.bytecode().entrypoints().get(0).modId());
+        assertEquals("test.minihud.Main", info.bytecode().entrypoints().get(0).className());
+        assertFalse(info.hasAssets());
+    }
+
+    @Test
+    void findsEventSubscribersAndAssets() throws Exception {
+        ModJarInfo info = scanner.scan(TestJars.mod("subs").clientDist().eventSubscriber("CLIENT")
+                .file("assets/subs/lang/en_us.json", "{}").writeTo(dir));
+        var sub = info.bytecode().eventSubscribers().get(0);
+        assertEquals("subs", sub.modId());
+        assertTrue(sub.appliesTo("CLIENT"));
+        assertFalse(sub.appliesTo("DEDICATED_SERVER"));
+        assertTrue(info.hasAssets());
+        ModJarInfo both = scanner.scan(TestJars.mod("both").eventSubscriber(null).writeTo(dir));
+        assertTrue(both.bytecode().eventSubscribers().get(0).appliesTo("DEDICATED_SERVER"));
     }
 
     @Test

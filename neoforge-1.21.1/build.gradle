@@ -1,0 +1,36 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+evaluationDependsOn(':core')
+
+base { archivesName = 'kestrel-neoforge-1.21.1' }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+tasks.withType(JavaCompile).configureEach { options.release = 21; options.encoding = 'UTF-8' }
+
+neoForge {
+    version = project.neoforge_version
+    runs {
+        client { client() }
+    }
+    mods {
+        kestrel { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    // Core's own libraries (night-config, ASM, maven-artifact, Gson) already ship with
+    // Minecraft/NeoForge, so only Kestrel's classes go into the jar.
+    compileOnly project(':core')
+}
+
+sourceSets.main.runtimeClasspath += project(':core').sourceSets.main.output
+
+jar {
+    from(project(':core').sourceSets.main.output)
+    manifest {
+        attributes('Implementation-Version': project.version, 'Implementation-Title': 'Kestrel')
+    }
+}
