@@ -24,6 +24,8 @@
     "server.WorldgenQueueMixin",
     "server.LightThreadMixin",
     "server.ChunkWaitMixin",
-    "server.StructureLayoutMixin"
+    "server.StructureLayoutMixin",
+    "server.StructureTemplateLoadMixin",
+    "server.TerrainHeightMixin"
   ]
 }

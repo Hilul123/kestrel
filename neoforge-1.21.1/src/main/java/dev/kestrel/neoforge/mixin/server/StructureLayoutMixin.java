@@ -31,11 +31,17 @@ public abstract class StructureLayoutMixin {
     @Unique private final int kestrel$maxChecks = StructureLayouts.maxChecks;
     @Unique private int kestrel$checks;
     @Unique private boolean kestrel$capped;
+    @Unique private boolean kestrel$counted;
 
     @WrapOperation(method = "tryPlacingChildren", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/phys/shapes/Shapes;joinIsNotEmpty(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Z"))
     private boolean kestrel$fits(VoxelShape free, VoxelShape piece, BooleanOp op, Operation<Boolean> original,
             @Local(argsOnly = true) PoolElementStructurePiece parent) {
+        if (!kestrel$counted) {
+            kestrel$counted = true;
+            StructureLayouts.layouts.increment();
+        }
+        StructureLayouts.checks.increment();
         if (kestrel$maxChecks > 0 && ++kestrel$checks > kestrel$maxChecks) {
             if (!kestrel$capped) {
                 kestrel$capped = true;
@@ -58,8 +64,10 @@ public abstract class StructureLayoutMixin {
             target = "Lnet/minecraft/world/phys/shapes/Shapes;joinUnoptimized(Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/VoxelShape;Lnet/minecraft/world/phys/shapes/BooleanOp;)Lnet/minecraft/world/phys/shapes/VoxelShape;"))
     private VoxelShape kestrel$cutOut(VoxelShape free, VoxelShape piece, BooleanOp op, Operation<VoxelShape> original) {
         if (!kestrel$fast || op != BooleanOp.ONLY_FIRST || free == Shapes.block() || free.isEmpty() || piece.isEmpty()) {
+            StructureLayouts.slowCutOuts.increment();
             return original.call(free, piece, op);
         }
+        StructureLayouts.fastCutOuts.increment();
         AABB b = piece.bounds();
         kestrel$holes.computeIfAbsent(free, f -> new BoxHoles()).add(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
         return free;

@@ -4,6 +4,7 @@ import dev.kestrel.neoforge.KestrelCommon;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * Fast jigsaw structure layouts (villages, outposts, most mod structures). Vanilla keeps a
@@ -21,8 +22,36 @@ public final class StructureLayouts {
     static final AtomicLong fastChecks = new AtomicLong();
     static final AtomicInteger capped = new AtomicInteger();
 
+    // Diagnostics, reset when a profile starts.
+    public static final LongAdder layouts = new LongAdder();
+    public static final LongAdder checks = new LongAdder();
+    public static final LongAdder fastCutOuts = new LongAdder();
+    public static final LongAdder slowCutOuts = new LongAdder();
+    public static final LongAdder templateLoads = new LongAdder();
+    public static final LongAdder templateNanos = new LongAdder();
+    public static final LongAdder heightSamples = new LongAdder();
+    public static final LongAdder heightNanos = new LongAdder();
+
     public static void counted() {
         fastChecks.incrementAndGet();
+    }
+
+    static void resetStats() {
+        fastChecks.set(0);
+        capped.set(0);
+        for (LongAdder a : new LongAdder[]{layouts, checks, fastCutOuts, slowCutOuts, templateLoads, templateNanos, heightSamples, heightNanos}) a.reset();
+    }
+
+    static String statsLine() {
+        return String.format(java.util.Locale.ROOT,
+                "structure layouts: fast mode %s; %d jigsaw layouts, %d piece checks (%d fast), %d pieces cut out fast, %d the vanilla way, %d hit the limit",
+                enabled ? "on" : "off", layouts.sum(), checks.sum(), fastChecks.get(), fastCutOuts.sum(), slowCutOuts.sum(), capped.get());
+    }
+
+    static String costLine() {
+        return String.format(java.util.Locale.ROOT,
+                "structure helpers (worker time): %d structure templates loaded from disk, %.0f ms; %d terrain height samples, %.0f ms",
+                templateLoads.sum(), templateNanos.sum() / 1e6, heightSamples.sum(), heightNanos.sum() / 1e6);
     }
 
     public static void cappedLayout(Object piece) {
