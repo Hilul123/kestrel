@@ -40,9 +40,11 @@ final class KestrelScreen extends Screen {
         list = new StatusList(minecraft, width, height - 64, 32);
         addRenderableWidget(list);
         addRenderableWidget(Button.builder(Component.literal("Main-thread time"), b -> minecraft.setScreen(new KestrelTimesScreen(this)))
-                .bounds(width / 2 - 154, height - 27, 150, 20).build());
+                .bounds(width / 2 - 154, height - 27, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Settings"), b -> minecraft.setScreen(MenuButtons.settings(this)))
+                .bounds(width / 2 - 50, height - 27, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
-                .bounds(width / 2 + 4, height - 27, 150, 20).build());
+                .bounds(width / 2 + 54, height - 27, 100, 20).build());
         list.show(shown);
         refresh();
     }
