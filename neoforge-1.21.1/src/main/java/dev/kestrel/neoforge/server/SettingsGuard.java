@@ -335,7 +335,8 @@ public final class SettingsGuard {
             StringBuilder sb = new StringBuilder("Kestrel setting changes (newest first; undo goes back one at a time):");
             for (int i = 0; i < Math.min(10, all.size()); i++) {
                 Backup b = read(all.get(i));
-                sb.append("\n  ").append(b.time(), 0, Math.min(19, b.time().length()).replace('T', ' '))
+                String when = b.time().substring(0, Math.min(19, b.time().length())).replace('T', ' ');
+                sb.append("\n  ").append(when)
                         .append("  ").append(b.who()).append(": ").append(b.change());
             }
             s.sendSuccess(() -> Component.literal(sb.toString()), false);
