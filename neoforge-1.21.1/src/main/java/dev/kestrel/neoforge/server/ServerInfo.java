@@ -93,7 +93,14 @@ public final class ServerInfo {
         } else if (KestrelConfig.SERVER_INFO_OPS_ONLY.get() && !player.hasPermissions(2)) {
             lines = List.of("Server\tShared\tonly with operators on this server");
         } else {
-            lines = collect(player.server);
+            lines = new ArrayList<>(collect(player.server));
+            Access.Role role = Access.role(player.createCommandSourceStack());
+            lines.add(0, "Kestrel on the server\tYour Kestrel rights\t" + switch (role) {
+                case NONE -> "none (view only)";
+                case PROFILER -> "profiler (/kestrel profile, /kestrel chunks)";
+                case ADMIN -> "admin (/kestrel config list | set | undo)";
+                case OWNER -> "owner (everything, /kestrel access)";
+            });
         }
         PacketDistributor.sendToPlayer(player, new ServerInfoPayloads.Info(lines));
     }
@@ -213,6 +220,16 @@ public final class ServerInfo {
                 ? String.format("%.1f s per minute (%d total)", gcMs / 1000.0 / upMin, gcCount)
                 : gcCount + " total");
         add(out, s, "Uptime", String.format("%.0f min", upMin));
+    }
+
+    /** TPS over the last {@code ticks} ticks (20 while there is too little data). */
+    static double tpsValue(int ticks) {
+        int have = Math.min(tickCount, WINDOW) - 1;
+        if (have < 20) return 20;
+        int n = Math.min(ticks, have);
+        long newest = tickNanos[(tickCount - 1) % WINDOW], oldest = tickNanos[(tickCount - 1 - n) % WINDOW];
+        double seconds = (Math.max(newest, System.nanoTime() - 50_000_000L) - oldest) / 1e9;
+        return Math.min(20.0, n / seconds);
     }
 
     private static String tps(int ticks) {

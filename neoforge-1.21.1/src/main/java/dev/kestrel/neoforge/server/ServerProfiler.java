@@ -281,13 +281,13 @@ public final class ServerProfiler {
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("kestrel")
-                .requires(s -> s.hasPermission(2))
-                .then(Commands.literal("profile")
+                .requires(Access::any)
+                .then(Commands.literal("profile").requires(Access::profiler)
                         .executes(ctx -> start(ctx.getSource(), 30, false))
                         .then(Commands.argument("seconds", IntegerArgumentType.integer(5, 600))
                                 .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "seconds"), false)))
                         .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource()))))
-                .then(Commands.literal("chunks")
+                .then(Commands.literal("chunks").requires(Access::profiler)
                         .executes(ctx -> start(ctx.getSource(), 60, true))
                         .then(Commands.argument("seconds", IntegerArgumentType.integer(5, 600))
                                 .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "seconds"), true)))

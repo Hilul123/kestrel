@@ -13,6 +13,7 @@ public final class ServerFixes {
 
     public static void register(IEventBus gameBus) {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
+        SettingsGuard.register(gameBus);
         gameBus.addListener(net.neoforged.neoforge.event.server.ServerStoppedEvent.class, e -> {
             ModFixes.flushWrites();
             StructureCaches.clear();
@@ -37,8 +38,10 @@ public final class ServerFixes {
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("kestrel")
-                .requires(s -> s.hasPermission(2))
-                .then(Commands.literal("ai")
+                .requires(Access::any)
+                .then(SettingsGuard.configCommand())
+                .then(SettingsGuard.accessCommand())
+                .then(Commands.literal("ai").requires(Access::admin)
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal("Kestrel far-mob AI throttle: "
                                     + (MobAi.enabled ? "on, from " + MobAi.distance + " blocks" : "off")), false);
@@ -46,7 +49,7 @@ public final class ServerFixes {
                         })
                         .then(Commands.literal("on").executes(ctx -> set(ctx.getSource(), true)))
                         .then(Commands.literal("off").executes(ctx -> set(ctx.getSource(), false))))
-                .then(Commands.literal("worldgen")
+                .then(Commands.literal("worldgen").requires(Access::admin)
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal("Kestrel parallel world generation: "
                                     + (ParallelWorldgen.enabled ? "on" + (ParallelWorldgen.structureStarts ? "" : " (without structure starts)")
@@ -58,7 +61,7 @@ public final class ServerFixes {
                                 .then(Commands.literal("off").executes(ctx -> setFeatures(ctx.getSource(), false))))
                         .then(Commands.literal("on").executes(ctx -> setWorldgen(ctx.getSource(), true)))
                         .then(Commands.literal("off").executes(ctx -> setWorldgen(ctx.getSource(), false))))
-                .then(Commands.literal("structures")
+                .then(Commands.literal("structures").requires(Access::admin)
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal("Kestrel fast structure layouts: "
                                     + (StructureLayouts.enabled ? "on" : "off") + ", limit "
@@ -70,28 +73,36 @@ public final class ServerFixes {
     }
 
     private static int setWorldgen(CommandSourceStack source, boolean on) {
-        ParallelWorldgen.setEnabled(on);
+        if (!guarded(source, "worldgen.parallelSteps", on)) return 0;
         source.sendSuccess(() -> Component.literal("Kestrel parallel world generation " + (on ? "on" : "off")), true);
         return 1;
     }
 
     private static int setFeatures(CommandSourceStack source, boolean on) {
-        ParallelWorldgen.setFeatures(on);
+        if (!guarded(source, "worldgen.parallelFeatures", on)) return 0;
         source.sendSuccess(() -> Component.literal("Kestrel parallel features " + (on ? "on (experimental)" : "off")
                 + (ParallelWorldgen.enabled ? "" : "; note: /kestrel worldgen is off, so this has no effect")), true);
         return 1;
     }
 
     private static int setStructures(CommandSourceStack source, boolean on) {
-        StructureLayouts.setEnabled(on);
+        if (!guarded(source, "structures.fastLayouts", on)) return 0;
         source.sendSuccess(() -> Component.literal("Kestrel fast structure layouts " + (on ? "on" : "off")
                 + " (applies to structures generated from now on)"), true);
         return 1;
     }
 
     private static int set(CommandSourceStack source, boolean on) {
-        MobAi.setEnabled(on);
+        if (!guarded(source, "mobAi.enabled", on)) return 0;
         source.sendSuccess(() -> Component.literal("Kestrel far-mob AI throttle " + (on ? "on" : "off")), true);
         return 1;
+    }
+
+    /** Goes through {@link SettingsGuard}: role, limits, backup, automatic undo. */
+    private static boolean guarded(CommandSourceStack source, String path, boolean on) {
+        String error = SettingsGuard.change(source, path, String.valueOf(on));
+        if (error == null) return true;
+        source.sendFailure(Component.literal("Kestrel: " + error));
+        return false;
     }
 }
