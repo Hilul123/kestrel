@@ -58,6 +58,23 @@ public final class ParallelWorldgen {
     }
 
     static volatile int threads;
+    static volatile int chunkLoads = 4;
+
+    /** Replaces vanilla's limit of 4 chunks loading/generating at once around players. */
+    public static int concurrentChunkLoads(int vanilla) {
+        int configured = 0;
+        boolean on = true;
+        try {
+            configured = KestrelConfig.CHUNK_LOADS.get();
+            on = KestrelConfig.PARALLEL_WORLDGEN.get();
+        } catch (IllegalStateException notLoaded) {
+            // automatic
+        }
+        if (!on) return chunkLoads = vanilla;
+        int n = configured > 0 ? configured : Math.max(vanilla, 4 * WorkerCount.worldgenThreads(0,
+                Runtime.getRuntime().availableProcessors(), FMLEnvironment.dist.isClient()));
+        return chunkLoads = n;
+    }
 
     static void reloadConfig() {
         try {

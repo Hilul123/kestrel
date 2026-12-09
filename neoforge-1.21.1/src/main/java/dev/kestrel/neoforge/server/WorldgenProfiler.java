@@ -30,12 +30,47 @@ public final class WorldgenProfiler {
     /** Start times by nesting depth, per worker thread. */
     private static final ThreadLocal<long[]> starts = ThreadLocal.withInitial(() -> new long[33]);
 
+    /** Busy time of the serial generation queue and of the light thread (one thread each). */
+    private static final LongAdder queueNanos = new LongAdder(), lightNanos = new LongAdder();
+    private static final ThreadLocal<long[]> queueStart = ThreadLocal.withInitial(() -> new long[1]);
+    private static volatile long lightStartNanos;
+
+    public static void queueStart() {
+        queueStart.get()[0] = System.nanoTime();
+    }
+
+    public static void queueEnd() {
+        long s = queueStart.get()[0];
+        if (s != 0) queueNanos.add(System.nanoTime() - s);
+        queueStart.get()[0] = 0;
+    }
+
+    public static void lightStart() {
+        lightStartNanos = System.nanoTime();
+    }
+
+    public static void lightEnd() {
+        long s = lightStartNanos;
+        if (s != 0) lightNanos.add(System.nanoTime() - s);
+        lightStartNanos = 0;
+    }
+
+    static long queueNanos() {
+        return queueNanos.sum();
+    }
+
+    static long lightNanos() {
+        return lightNanos.sum();
+    }
+
     public static boolean active() {
         return active;
     }
 
     static void start() {
         stats.clear();
+        queueNanos.reset();
+        lightNanos.reset();
         active = true;
     }
 

@@ -19,6 +19,9 @@
     "server.WorldgenStructureMixin",
     "server.WorldgenStructureStartMixin",
     "server.WorldgenStepMixin",
-    "server.ParallelWorldgenMixin"
+    "server.ParallelWorldgenMixin",
+    "server.ChunkLoadLimitMixin",
+    "server.WorldgenQueueMixin",
+    "server.LightThreadMixin"
   ]
 }

@@ -13,6 +13,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue PARALLEL_STRUCTURE_STARTS;
     public static final ModConfigSpec.BooleanValue PARALLEL_FEATURES;
     public static final ModConfigSpec.IntValue WORLDGEN_THREADS;
+    public static final ModConfigSpec.IntValue CHUNK_LOADS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -38,6 +39,9 @@ public final class KestrelConfig {
         WORLDGEN_THREADS = b.comment("Threads for Kestrel's parallel world generation. 0 = automatic: all cores but 3 in",
                         "singleplayer (server, client render, chunk meshes), all but 2 on a dedicated server. Needs a restart.")
                 .defineInRange("threads", 0, 0, 64);
+        CHUNK_LOADS = b.comment("How many chunks around players may load or generate at once. Vanilla: 4.",
+                        "0 = automatic (4 per worldgen thread) while parallelSteps is on. Needs a world reload.")
+                .defineInRange("chunksAtOnce", 0, 0, 256);
         b.pop();
         SPEC = b.build();
     }

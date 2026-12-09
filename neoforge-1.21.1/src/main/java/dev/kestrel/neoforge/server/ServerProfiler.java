@@ -341,8 +341,10 @@ public final class ServerProfiler {
                 (double) missingSum / nearSamples, (double) viewSum / nearSamples, missingMax,
                 (double) nearestSum / nearSamples, nearestMin));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
+        report.note(String.format(java.util.Locale.ROOT, "one-at-a-time threads busy: generation queue %.0f%%, light %.0f%% (100%% = bottleneck)",
+                100.0 * WorldgenProfiler.queueNanos() / Math.max(1, wall), 100.0 * WorldgenProfiler.lightNanos() / Math.max(1, wall)));
         report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on, features " + (ParallelWorldgen.features ? "on" : "off")
-                + ", " + ParallelWorldgen.threads + " threads (" + Runtime.getRuntime().availableProcessors() + " cores)" : "off"));
+                + ", " + ParallelWorldgen.threads + " threads, " + ParallelWorldgen.chunkLoads + " chunks at once (" + Runtime.getRuntime().availableProcessors() + " cores)" : "off"));
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
