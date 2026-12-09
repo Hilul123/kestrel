@@ -84,7 +84,7 @@ final class KestrelTimesScreen extends Screen {
             status = "Nothing measured yet: press Measure first.";
             return;
         }
-        status = "Saved to " + minecraft.gameDirectory.toPath().relativize(p) + " (+ .txt and .folded.txt)";
+        status = "Saved to " + net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().relativize(p) + " (+ .txt and .folded.txt)";
         net.minecraft.Util.getPlatform().openFile(p.toFile());
     }
 
