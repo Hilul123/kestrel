@@ -18,6 +18,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         run: ./gradlew build --stacktrace
+      - name: Probe Minecraft classes
+        run: |
+          for j in $(find ~/.gradle neoforge-1.21.1/build -name '*.jar' 2>/dev/null); do unzip -l "$j" 2>/dev/null | grep -q 'net/minecraft/server/network/PlayerChunkSender.class' && { echo "JAR $j"; jar="$j"; break; }; done
+          mkdir probe && cd probe && unzip -q "$jar" 'net/minecraft/*'
+          javap -p -c net/minecraft/server/network/PlayerChunkSender.class | grep -v "^\s*[0-9]*: \(aload\|iload\|fload\|astore\|fstore\|dup\|pop\|return\|areturn\|iconst\)" | head -300
+          javap -p net/minecraft/client/multiplayer/ChunkBatchSizeCalculator.class && javap -p -c net/minecraft/client/multiplayer/ChunkBatchSizeCalculator.class | grep -n "ldc\|getDesired" | head
+          javap -p net/minecraft/server/level/ServerChunkCache.class | grep -n "tick\|pollTask"
+          javap -p net/minecraft/world/entity/Mob.class | grep -n "serverAiStep"
+          javap -p net/minecraft/server/level/ChunkMap.class | grep -n "tick\|save\|processUnloads"
       - name: Check mod jar contents
         run: |
           jar=$(ls neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-*.jar | grep -v sources | head -1)
