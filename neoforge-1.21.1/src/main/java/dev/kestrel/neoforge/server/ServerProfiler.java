@@ -16,6 +16,9 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.ChunkWatchEvent;
+import net.minecraft.server.level.ServerPlayer;
+import dev.kestrel.neoforge.mixin.server.PlayerChunkSenderAccessor;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -74,6 +77,10 @@ public final class ServerProfiler {
 
     private static boolean inTick;
     private static long newChunks, loadedChunks, worstTick, slowTicks;
+    /** Chunk sending, summed over players and ticks: chunks sent, waiting to be sent, client-asked rate, unanswered batches. */
+    private static long chunksSent, sendSamples, waitingSum, batchesSum;
+    private static double desiredSum;
+    private static boolean sendStatsBroken;
 
     private static final class Stat {
         final String mod;
@@ -89,6 +96,7 @@ public final class ServerProfiler {
         gameBus.addListener(ServerTickEvent.Pre.class, e -> onTickStart());
         gameBus.addListener(ServerTickEvent.Post.class, e -> onTickEnd(e.getServer()));
         gameBus.addListener(ChunkEvent.Load.class, ServerProfiler::onChunkLoad);
+        gameBus.addListener(ChunkWatchEvent.Sent.class, ServerProfiler::onChunkSent);
         gameBus.addListener(ServerStoppingEvent.class, e -> {
             if (active) finish(e.getServer());
         });
@@ -158,6 +166,27 @@ public final class ServerProfiler {
         if (own > 0) part.nanos += own;
     }
 
+    private static void sampleChunkSending(MinecraftServer server) {
+        if (sendStatsBroken) return;
+        try {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (p.connection == null) continue;
+                var sender = (PlayerChunkSenderAccessor) p.connection.chunkSender;
+                waitingSum += sender.kestrel$pendingChunks().size();
+                desiredSum += sender.kestrel$desiredChunksPerTick();
+                batchesSum += sender.kestrel$unacknowledgedBatches();
+                sendSamples++;
+            }
+        } catch (Throwable t) {
+            sendStatsBroken = true;
+            KestrelCommon.LOG.warn("Kestrel: chunk sending stats unavailable: {}", t.toString());
+        }
+    }
+
+    private static void onChunkSent(ChunkWatchEvent.Sent e) {
+        if (active()) chunksSent++;
+    }
+
     private static void onChunkLoad(ChunkEvent.Load e) {
         if (!active() || e.getLevel().isClientSide()) return;
         if (e.isNewChunk()) newChunks++;
@@ -213,6 +242,8 @@ public final class ServerProfiler {
         worstTick = 0;
         slowTicks = 0;
         MobAi.skipped = 0;
+        chunksSent = sendSamples = waitingSum = batchesSum = 0;
+        desiredSum = 0;
         for (WorldPart p : WorldPart.values()) {
             p.nanos = 0;
             p.open = 0;
@@ -246,6 +277,7 @@ public final class ServerProfiler {
         if (took > worstTick) worstTick = took;
         if (took > 50_000_000L) slowTicks++;
         ticks++;
+        sampleChunkSending(server);
         if (ticks >= targetTicks) finish(server);
     }
 
@@ -269,6 +301,9 @@ public final class ServerProfiler {
         double secs = Math.max(1e-9, wall / 1e9);
         report.note(String.format(java.util.Locale.ROOT, "chunks: %d newly generated (%.1f/s), %d loaded from disk (%.1f/s)",
                 newChunks, newChunks / secs, loadedChunks, loadedChunks / secs));
+        if (sendSamples > 0) report.note(String.format(java.util.Locale.ROOT,
+                "chunk sending: %.1f chunks/s sent; per player on average %.1f ready but not yet sent, client asks for %.1f per tick, %.1f batches awaiting client reply",
+                chunksSent / secs, (double) waitingSum / sendSamples, desiredSum / sendSamples, (double) batchesSum / sendSamples));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
