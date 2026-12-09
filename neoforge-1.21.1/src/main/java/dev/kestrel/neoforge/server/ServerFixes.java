@@ -17,6 +17,7 @@ public final class ServerFixes {
 
     public static void configChanged() {
         MobAi.reloadConfig();
+        ParallelWorldgen.reloadConfig();
     }
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -29,7 +30,21 @@ public final class ServerFixes {
                             return 1;
                         })
                         .then(Commands.literal("on").executes(ctx -> set(ctx.getSource(), true)))
-                        .then(Commands.literal("off").executes(ctx -> set(ctx.getSource(), false)))));
+                        .then(Commands.literal("off").executes(ctx -> set(ctx.getSource(), false))))
+                .then(Commands.literal("worldgen")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal("Kestrel parallel world generation: "
+                                    + (ParallelWorldgen.enabled ? "on" + (ParallelWorldgen.structureStarts ? "" : " (without structure starts)") : "off")), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("on").executes(ctx -> setWorldgen(ctx.getSource(), true)))
+                        .then(Commands.literal("off").executes(ctx -> setWorldgen(ctx.getSource(), false)))));
+    }
+
+    private static int setWorldgen(CommandSourceStack source, boolean on) {
+        ParallelWorldgen.setEnabled(on);
+        source.sendSuccess(() -> Component.literal("Kestrel parallel world generation " + (on ? "on" : "off")), true);
+        return 1;
     }
 
     private static int set(CommandSourceStack source, boolean on) {

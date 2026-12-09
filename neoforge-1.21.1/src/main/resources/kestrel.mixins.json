@@ -18,6 +18,7 @@
     "server.WorldgenFeatureMixin",
     "server.WorldgenStructureMixin",
     "server.WorldgenStructureStartMixin",
-    "server.WorldgenStepMixin"
+    "server.WorldgenStepMixin",
+    "server.ParallelWorldgenMixin"
   ]
 }

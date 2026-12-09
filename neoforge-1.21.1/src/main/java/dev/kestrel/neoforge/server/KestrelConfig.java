@@ -9,6 +9,8 @@ public final class KestrelConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue AI_THROTTLE;
     public static final ModConfigSpec.IntValue AI_DISTANCE;
+    public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
+    public static final ModConfigSpec.BooleanValue PARALLEL_STRUCTURE_STARTS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -19,6 +21,14 @@ public final class KestrelConfig {
                 .define("enabled", true);
         AI_DISTANCE = b.comment("Blocks from the nearest player where throttling starts.")
                 .defineInRange("distance", 48, 16, 512);
+        b.pop();
+        b.push("worldgen");
+        PARALLEL_WORLDGEN = b.comment("Generate several chunks at once: structure starts, surface and carvers run on all worker",
+                        "threads instead of one chunk at a time (vanilla already does this for terrain noise).",
+                        "Toggle in game: /kestrel worldgen on|off")
+                .define("parallelSteps", true);
+        PARALLEL_STRUCTURE_STARTS = b.comment("Include structure starts (structure layout). Turn off if a structure mod misbehaves.")
+                .define("parallelStructureStarts", true);
         b.pop();
         SPEC = b.build();
     }
