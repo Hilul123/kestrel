@@ -2,6 +2,7 @@ package dev.kestrel.core;
 
 import dev.kestrel.core.classify.HotLoadTier;
 import dev.kestrel.core.deps.LoadedMod;
+import dev.kestrel.core.pipeline.ModStatus;
 import dev.kestrel.core.pipeline.GameBridge;
 import dev.kestrel.core.pipeline.GameState;
 import dev.kestrel.core.pipeline.HotLoadPipeline;
@@ -182,5 +183,49 @@ class HotLoadPipelineTest {
         Path jei = TestJars.mod("jei").clientDist().writeTo(mods);
         tickUntil(p.onChanges(List.of(new Change(Kind.ADDED, jei))));
         assertEquals(List.of("hi from jei 1.0.0", "hi from addon 1.0.0"), bridge.log);
+    }
+
+    static ModStatus statusOf(HotLoadPipeline p, String name) {
+        return p.status().join().stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void statusListsLoadedWaitingAndRestartMods() throws Exception {
+        HotLoadPipeline p = pipeline();
+        tickUntil(p.onChanges(List.of(
+                new Change(Kind.ADDED, TestJars.mod("zoom").clientDist().writeTo(mods)),
+                new Change(Kind.ADDED, TestJars.mod("blocks").references("net/neoforged/neoforge/registries/DeferredRegister").writeTo(mods)),
+                new Change(Kind.ADDED, TestJars.mod("sodiumish").clientDist().mixin("s.mixins.json").writeTo(mods)),
+                new Change(Kind.ADDED, TestJars.mod("addon").clientDist().dependsOn("jei", "required", "*", "CLIENT").writeTo(mods)))));
+
+        assertEquals(4, p.status().join().size(), p.status().join().toString());
+        ModStatus zoom = statusOf(p, "ZOOM");
+        assertEquals(ModStatus.State.LOADED, zoom.state());
+        assertTrue(zoom.canUnload());
+        assertEquals(ModStatus.State.WAITING, statusOf(p, "BLOCKS").state());
+        assertEquals(ModStatus.State.NEXT_LAUNCH, statusOf(p, "SODIUMISH").state());
+        ModStatus addon = statusOf(p, "ADDON");
+        assertEquals(ModStatus.State.FAILED, addon.state());
+        assertTrue(addon.detail().contains("jei"), addon.detail());
+
+        // Once the dependency arrives the failure entry goes away.
+        tickUntil(p.onChanges(List.of(new Change(Kind.ADDED, TestJars.mod("jei").clientDist().writeTo(mods)))));
+        assertEquals(ModStatus.State.LOADED, statusOf(p, "ADDON").state());
+    }
+
+    @Test
+    void liveModCanBeSwitchedOffFromTheScreen() throws Exception {
+        HotLoadPipeline p = pipeline();
+        Path jar = TestJars.mod("zoom").clientDist().writeTo(mods);
+        tickUntil(p.onChanges(List.of(new Change(Kind.ADDED, jar))));
+
+        tickUntil(p.requestUnload(jar));
+        assertTrue(p.requestUnload(jar).join() == false, "second unload is a no-op");
+        assertFalse(bridge.loaded.containsKey("zoom"));
+        assertEquals(ModStatus.State.NEXT_LAUNCH, statusOf(p, "ZOOM").state());
+
+        // Touching the jar again loads it again.
+        tickUntil(p.onChanges(List.of(new Change(Kind.CHANGED, jar))));
+        assertEquals(ModStatus.State.LOADED, statusOf(p, "ZOOM").state());
     }
 }

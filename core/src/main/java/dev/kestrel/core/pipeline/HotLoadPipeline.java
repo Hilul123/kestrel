@@ -64,6 +64,8 @@ public final class HotLoadPipeline implements AutoCloseable {
     private final Map<Path, Classification> pending = new LinkedHashMap<>();
     /** Jars loaded after startup, by path. */
     private final Map<Path, HotMod> active = new LinkedHashMap<>();
+    /** Jars that won't load this session (restart-only or failed), with the reason, for the status screen. */
+    private final Map<Path, ModStatus> parked = new LinkedHashMap<>();
     /** Messages already shown, so a waiting jar does not toast every tick. */
     private final Set<String> told = new HashSet<>();
     private final AtomicBoolean busy = new AtomicBoolean();
@@ -92,6 +94,39 @@ public final class HotLoadPipeline implements AutoCloseable {
         return CompletableFuture.supplyAsync(() -> List.copyOf(active.values()), control).join();
     }
 
+    /** Everything Kestrel knows about jars added after startup, for the status screen. */
+    public CompletableFuture<List<ModStatus>> status() {
+        return CompletableFuture.supplyAsync(() -> {
+            List<ModStatus> out = new ArrayList<>();
+            for (HotMod hm : active.values()) {
+                boolean live = hm.classification().unloadable();
+                out.add(new ModStatus(hm.classification().jar().displayName(), hm.classification().jar().path(),
+                        ModStatus.State.LOADED, hm.tier(),
+                        live ? "Running. Can be switched off." : "Running until restart (adds game content).", live));
+            }
+            for (Classification c : pending.values()) {
+                if (parked.containsKey(c.jar().path())) continue; // blocked by a problem, shown below
+                out.add(new ModStatus(c.jar().displayName(), c.jar().path(), ModStatus.State.WAITING, c.tier(),
+                        c.tier() == HotLoadTier.LIVE ? "Waiting for the game to finish loading." : "Loads when you return to the title screen.",
+                        false));
+            }
+            out.addAll(parked.values());
+            return List.copyOf(out);
+        }, control);
+    }
+
+    /** Switches a LIVE hot-loaded mod off for the rest of this session (the jar stays in the folder). */
+    public CompletableFuture<Boolean> requestUnload(Path jar) {
+        return CompletableFuture.supplyAsync(() -> {
+            HotMod hm = active.get(jar);
+            if (hm == null || !hm.classification().unloadable()) return false;
+            unload(hm);
+            parked.put(jar, new ModStatus(hm.classification().jar().displayName(), jar, ModStatus.State.NEXT_LAUNCH,
+                    hm.tier(), "Switched off for this session; loads again next launch.", false));
+            return true;
+        }, control);
+    }
+
     public List<Classification> pendingJars() {
         return CompletableFuture.supplyAsync(() -> List.copyOf(pending.values()), control).join();
     }
@@ -103,12 +138,13 @@ public final class HotLoadPipeline implements AutoCloseable {
         for (Change c : changes) {
             Path jar = c.jar();
             told.removeIf(s -> s.endsWith("|" + jar));
+            parked.remove(jar);
             if (c.kind() == Kind.REMOVED) {
                 pending.remove(jar);
                 HotMod hm = active.get(jar);
                 if (hm != null && hm.classification().unloadable()) {
                     unload(hm);
-                } else {
+                } else if (hm != null) {
                     tellOnce(Notice.Level.INFO, jar, jar.getFileName() + " was removed; it stays loaded until you restart.");
                 }
                 continue;
@@ -137,9 +173,13 @@ public final class HotLoadPipeline implements AutoCloseable {
         if (pending.isEmpty()) return;
         GameState state = bridge.state();
         LoadPlan plan = resolver.resolve(List.copyOf(pending.values()), bridge.loadedMods(), bridge.versionRules());
+        pending.keySet().forEach(parked::remove); // problems are re-reported below if they still apply
 
-        plan.problems().forEach((c, why) ->
-                tellOnce(Notice.Level.ERROR, c.jar().path(), "Can't load " + c.jar().displayName() + ": " + why));
+        plan.problems().forEach((c, why) -> {
+            tellOnce(Notice.Level.ERROR, c.jar().path(), "Can't load " + c.jar().displayName() + ": " + why);
+            parked.put(c.jar().path(), new ModStatus(c.jar().displayName(), c.jar().path(), ModStatus.State.FAILED,
+                    c.tier(), why, false));
+        });
 
         for (Classification c : plan.order()) {
             HotLoadTier tier = plan.tierOf(c);
@@ -149,6 +189,7 @@ public final class HotLoadPipeline implements AutoCloseable {
                 String why = tier != HotLoadTier.RESTART ? "Kestrel can't load this kind of mod without a restart yet"
                         : c.reasons().isEmpty() ? "a dependency needs it" : c.reasons().get(0);
                 tellOnce(Notice.Level.WARN, jar, c.jar().displayName() + " will load next time you start the game (" + why + ").");
+                parked.put(jar, new ModStatus(c.jar().displayName(), jar, ModStatus.State.NEXT_LAUNCH, tier, why, false));
             } else if (!state.allows(tier)) {
                 if (state != GameState.LOADING)
                     tellOnce(Notice.Level.INFO, jar, c.jar().displayName() + " will load when you return to the title screen.");
@@ -188,10 +229,13 @@ public final class HotLoadPipeline implements AutoCloseable {
             runOnMainThread(bridge.activationSteps(hm));
             active.put(jar, hm);
             pending.remove(jar);
+            parked.remove(jar);
             bridge.notify(new Notice(Notice.Level.INFO, "Loaded " + c.jar().displayName()
                     + (tier == HotLoadTier.LIVE ? " (live)" : " (from title screen)")));
         } catch (RuntimeException | IOException e) {
             pending.remove(jar);
+            parked.put(jar, new ModStatus(c.jar().displayName(), jar, ModStatus.State.FAILED, tier,
+                    "Error while loading: " + rootMessage(e), false));
             if (cl != null) closeQuietly(cl);
             bridge.notify(new Notice(Notice.Level.ERROR, "Failed to load " + c.jar().displayName() + ": " + rootMessage(e)));
         } finally {

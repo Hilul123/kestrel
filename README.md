@@ -4,9 +4,11 @@ A mod loader for Minecraft 1.21.1 (26.x later) that runs NeoForge mods unchanged
 relaunching: client-only mods while you play, content mods from the title screen. Mods that
 rewrite game classes (Mixins and similar) still need a restart.
 
-Status: **milestone 3 (experimental)**. The NeoForge 1.21.1 mod live-loads client-only mods
+Status: **milestone 4 (experimental)**. The NeoForge 1.21.1 mod live-loads client-only mods
 while you play, and loads content mods (blocks, items, entities, network payloads) from the
-title screen. Mods that use Mixins, access transformers or create new registries are still
+title screen. An in-game Kestrel screen (Mods list > Kestrel > Config, or an unbound key under
+Controls > Kestrel) shows what loaded, what's waiting and why, lets you switch live mods off,
+and shows game-thread time per mod. Mods that use Mixins, access transformers or create new registries are still
 picked up on the next launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the hard limits and the plan.
 
 ## Try it in a 1.21.1 modpack (e.g. ATM10)
@@ -20,7 +22,10 @@ picked up on the next launch. See [ARCHITECTURE.md](ARCHITECTURE.md) for the des
 4. For a content mod (`MAIN_MENU` in `kestrel-inspect`), go to the title screen first, then
    drop it in. After the resource reload, open or create a world and its blocks and items are
    there. Content mods can't be unloaded; removing one takes effect on the next launch.
-5. If something goes wrong, `logs/latest.log` has every Kestrel message (search for `Kestrel`).
+5. Open the Kestrel screen to see every jar added this session and why it is waiting, and
+   press **Main-thread time** to see which mods use the most game-thread time (press
+   **Measure all mods** to include mods loaded at startup for 60 seconds).
+6. If something goes wrong, `logs/latest.log` has every Kestrel message (search for `Kestrel`).
 
 Keep a backup of the instance: this is an early build.
 

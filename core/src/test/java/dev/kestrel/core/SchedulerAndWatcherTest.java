@@ -74,4 +74,23 @@ class SchedulerAndWatcherTest {
         w.scanOnce();
         assertEquals(List.of(), w.scanOnce());
     }
+
+    @Test
+    void rateTrackerReportsMillisecondsPerSecond() {
+        var t = new dev.kestrel.core.sched.RateTracker(1.0);
+        t.sample(java.util.Map.of("a", 0L, "b", 0L), 0);
+        // a used 20 ms and b 5 ms of game-thread time during half a second.
+        t.sample(java.util.Map.of("a", 20_000_000L, "b", 5_000_000L), 500_000_000L);
+        var rates = t.rates();
+        assertEquals("a", rates.get(0).key());
+        assertEquals(40.0, rates.get(0).msPerSecond(), 1e-9);
+        assertEquals(10.0, rates.get(1).msPerSecond(), 1e-9);
+
+        var smooth = new dev.kestrel.core.sched.RateTracker(0.5);
+        smooth.sample(java.util.Map.of("a", 0L), 0);
+        smooth.sample(java.util.Map.of("a", 10_000_000L), 1_000_000_000L); // 10 ms/s
+        smooth.sample(java.util.Map.of("a", 10_000_000L), 2_000_000_000L); // 0 ms/s
+        assertEquals(5.0, smooth.rates().get(0).msPerSecond(), 1e-9);
+        assertEquals(10.0, smooth.rates().get(0).peakMsPerSecond(), 1e-9);
+    }
 }

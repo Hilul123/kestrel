@@ -1,5 +1,6 @@
 package dev.kestrel.core;
 
+import dev.kestrel.core.assets.QuickReload;
 import dev.kestrel.core.classify.Classification;
 import dev.kestrel.core.classify.HotLoadClassifier;
 import dev.kestrel.core.classify.HotLoadTier;
@@ -159,5 +160,32 @@ class ScannerAndClassifierTest {
         assertEquals(HotLoadTier.RESTART, classify(TestJars.mod("e").clientDist()
                 .file("META-INF/services/net.neoforged.neoforgespi.locating.IModFileCandidateLocator", "x.Y")).tier());
         assertEquals(HotLoadTier.RESTART, classify(TestJars.mod("f").clientDist().file("META-INF/coremods.json", "{}")).tier());
+    }
+
+    @Test
+    void quickReloadOnlyForLangAndLooseTextures() throws Exception {
+        ModJarInfo hud = scanner.scan(TestJars.mod("hud").clientDist()
+                .file("assets/hud/lang/en_us.json", "{}")
+                .file("assets/hud/textures/gui/panel.png", "x")
+                .file("assets/hud/textures/entity/ghost.png", "x").writeTo(dir));
+        assertEquals(Set.of("hud/lang", "hud/textures/gui", "hud/textures/entity"), hud.assetDirs());
+        assertTrue(QuickReload.whyFullReload(hud).isEmpty());
+        assertEquals(Set.of("hud"), QuickReload.namespaces(hud));
+
+        ModJarInfo sprites = scanner.scan(TestJars.mod("spr").clientDist()
+                .file("assets/spr/textures/gui/sprites/icon.png", "x").writeTo(dir));
+        assertTrue(QuickReload.whyFullReload(sprites).orElseThrow().contains("atlas"));
+
+        ModJarInfo sounds = scanner.scan(TestJars.mod("snd").clientDist()
+                .file("assets/snd/sounds.json", "{}").writeTo(dir));
+        assertTrue(QuickReload.whyFullReload(sounds).isPresent());
+
+        ModJarInfo models = scanner.scan(TestJars.mod("mdl").clientDist()
+                .file("assets/mdl/models/item/x.json", "{}").writeTo(dir));
+        assertTrue(QuickReload.whyFullReload(models).orElseThrow().contains("models"));
+
+        ModJarInfo vanilla = scanner.scan(TestJars.mod("van").clientDist()
+                .file("assets/minecraft/lang/en_us.json", "{}").writeTo(dir));
+        assertTrue(QuickReload.whyFullReload(vanilla).isPresent());
     }
 }

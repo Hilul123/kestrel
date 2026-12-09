@@ -5,6 +5,7 @@ import dev.kestrel.core.pipeline.HotLoadPipeline;
 import dev.kestrel.core.sched.MainThreadBudgetExecutor;
 import dev.kestrel.core.sched.WorkerPool;
 import dev.kestrel.core.watch.ModsDirectoryWatcher;
+import net.minecraft.client.Minecraft;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -32,6 +33,14 @@ final class KestrelClient {
         ExecutorService workers = WorkerPool.create(WorkerPool.defaultSize());
         this.bridge = new NeoForgeBridge();
         this.pipeline = new HotLoadPipeline(bridge, workers, mainThread, cacheDir);
+    }
+
+    static KestrelClient instance() {
+        return instance;
+    }
+
+    HotLoadPipeline pipeline() {
+        return pipeline;
     }
 
     /** Runs on the game thread once loading has finished. */
@@ -65,12 +74,16 @@ final class KestrelClient {
     }
 
     private void tick() {
+        Minecraft mc = Minecraft.getInstance();
+        while (KestrelMod.OPEN_SCREEN.consumeClick())
+            if (!(mc.screen instanceof KestrelScreen)) mc.setScreen(new KestrelScreen(mc.screen));
         GameState now = bridge.refreshState();
         if (now != lastState) {
             lastState = now;
             pipeline.onStateChanged();
         }
         mainThread.runSlice();
+        Profiler.tick();
         if (++ticks % 40 == 0) {
             try {
                 bridge.refreshGuards();
