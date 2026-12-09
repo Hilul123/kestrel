@@ -26,6 +26,8 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
     public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
+    public static final ModConfigSpec.BooleanValue SERVER_INFO;
+    public static final ModConfigSpec.BooleanValue SERVER_INFO_OPS_ONLY;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -83,6 +85,13 @@ public final class KestrelConfig {
         AETHER_CAPE = b.comment("Aether: find the cape slot with a plain loop instead of a parallel stream. It runs for every",
                         "player model lookup (several times a frame) and woke the shared thread pool each time (~5% of the render thread).")
                 .define("aetherCapeWithoutParallelStream", true);
+        b.pop();
+        b.push("serverInfo");
+        SERVER_INFO = b.comment("Players with Kestrel can see this server's CPU, cores, memory, TPS and settings in their",
+                        "pause menu (Kestrel > Server info). Only memory/GC JVM flags are shared, never -D values or paths.")
+                .define("shareWithPlayers", true);
+        SERVER_INFO_OPS_ONLY = b.comment("Only show it to operators (permission level 2 or higher).")
+                .define("operatorsOnly", false);
         b.pop();
         b.push("clientFixes");
         ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",

@@ -34,6 +34,11 @@ public final class KestrelMod {
                     e -> dev.kestrel.neoforge.jei.JeiSearchCache.start());
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.client.event.ScreenEvent.Init.Post.class, MenuButtons::onInit);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn.class, e -> {
+                    dev.kestrel.neoforge.client.ClientServerHealth.reset();
+                    dev.kestrel.neoforge.net.ServerInfoPayloads.latest = java.util.List.of();
+                });
         container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new KestrelScreen(parent));
     }
 }

@@ -31,6 +31,10 @@ final class MenuButtons {
                     .bounds(4, 4, 70, 20)
                     .tooltip(Tooltip.create(Component.literal("Kestrel screen: hot-loaded mods, main-thread time, settings")))
                     .build());
+            event.addListener(Button.builder(Component.literal("Server info"), b -> screen.getMinecraft().setScreen(new ServerInfoScreen(screen)))
+                    .bounds(4, 28, 70, 20)
+                    .tooltip(Tooltip.create(Component.literal("Server TPS, chunk speed and ping; CPU, cores, memory and settings if the server runs Kestrel")))
+                    .build());
         }
     }
 

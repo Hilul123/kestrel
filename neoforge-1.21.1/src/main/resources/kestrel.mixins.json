@@ -12,7 +12,8 @@
     "client.MahouEntityListMixin",
     "client.MffsGlitchMixin",
     "client.RenderTargetWriteMixin",
-    "client.AetherCapeStreamMixin"
+    "client.AetherCapeStreamMixin",
+    "client.ServerHealthMixin"
   ],
   "injectors": {
     "defaultRequire": 0

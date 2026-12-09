@@ -27,5 +27,7 @@ public final class KestrelCommon {
         modBus.addListener(ModConfigEvent.Reloading.class, e -> ServerFixes.configChanged());
         ServerProfiler.register(NeoForge.EVENT_BUS);
         ServerFixes.register(NeoForge.EVENT_BUS);
+        dev.kestrel.neoforge.server.ServerInfo.registerModBus(modBus);
+        dev.kestrel.neoforge.server.ServerInfo.register(NeoForge.EVENT_BUS);
     }
 }
