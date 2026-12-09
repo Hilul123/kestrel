@@ -88,7 +88,9 @@ public final class ServerInfo {
         if (last != null && now - last < 500_000_000L) return;
         lastAnswer.put(player.getUUID(), now);
         List<String> lines;
-        if (!KestrelConfig.SERVER_INFO.get()) {
+        if (!KestrelConfig.master()) {
+            lines = List.of("Server\tShared\tno (Kestrel is switched off on this server)");
+        } else if (!KestrelConfig.SERVER_INFO.get()) {
             lines = List.of("Server\tShared\tno (the server owner switched this off)");
         } else if (KestrelConfig.SERVER_INFO_OPS_ONLY.get() && !player.hasPermissions(2)) {
             lines = List.of("Server\tShared\tonly with operators on this server");

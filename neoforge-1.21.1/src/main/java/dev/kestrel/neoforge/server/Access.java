@@ -95,6 +95,7 @@ public final class Access {
         try {
             if (!Files.exists(p)) {
                 file = new File();
+                if (!KestrelConfig.master()) return "no access file (Kestrel is switched off)";
                 save();
                 return "created " + p.getFileName() + " with safe defaults";
             }

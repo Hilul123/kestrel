@@ -66,7 +66,7 @@ public final class ParallelWorldgen {
         boolean on = true;
         try {
             configured = KestrelConfig.CHUNK_LOADS.get();
-            on = KestrelConfig.PARALLEL_WORLDGEN.get();
+            on = KestrelConfig.on(KestrelConfig.PARALLEL_WORLDGEN);
         } catch (IllegalStateException notLoaded) {
             // automatic
         }
@@ -78,9 +78,9 @@ public final class ParallelWorldgen {
 
     static void reloadConfig() {
         try {
-            enabled = KestrelConfig.PARALLEL_WORLDGEN.get();
-            structureStarts = KestrelConfig.PARALLEL_STRUCTURE_STARTS.get();
-            features = KestrelConfig.PARALLEL_FEATURES.get();
+            enabled = KestrelConfig.on(KestrelConfig.PARALLEL_WORLDGEN);
+            structureStarts = KestrelConfig.on(KestrelConfig.PARALLEL_STRUCTURE_STARTS);
+            features = KestrelConfig.on(KestrelConfig.PARALLEL_FEATURES);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

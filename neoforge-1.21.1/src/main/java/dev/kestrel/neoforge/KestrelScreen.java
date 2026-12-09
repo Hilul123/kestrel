@@ -37,7 +37,18 @@ final class KestrelScreen extends Screen {
 
     @Override
     protected void init() {
-        list = new StatusList(minecraft, width, height - 64, 32);
+        list = new StatusList(minecraft, width, height - 88, 32);
+        boolean on = dev.kestrel.neoforge.server.KestrelConfig.master();
+        addRenderableWidget(Button.builder(Component.literal("Kestrel: " + (on ? "ON" : "OFF")), b -> {
+                    setPower(!dev.kestrel.neoforge.server.KestrelConfig.master());
+                    rebuildWidgets();
+                })
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                        "Master switch for this computer. Off = every Kestrel fix, cache and hot-loading stops."
+                        + " After a restart it doesn't hook into the game at all.")))
+                .bounds(width / 2 - 102, height - 51, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Clean up..."), b -> minecraft.setScreen(new CleanupScreen(this)))
+                .bounds(width / 2 + 2, height - 51, 100, 20).build());
         addRenderableWidget(list);
         addRenderableWidget(Button.builder(Component.literal("Main-thread time"), b -> minecraft.setScreen(new KestrelTimesScreen(this)))
                 .bounds(width / 2 - 206, height - 27, 100, 20).build());
@@ -71,12 +82,25 @@ final class KestrelScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
-        if (KestrelClient.instance() == null) {
+        if (!dev.kestrel.neoforge.server.KestrelConfig.master()) {
+            g.drawCenteredString(font, Component.literal("Kestrel is switched off. Nothing of it runs; turn it on below."),
+                    width / 2, height / 2, 0xFFAA00);
+        } else if (KestrelClient.instance() == null) {
             g.drawCenteredString(font, Component.literal("Kestrel is not running (it starts once the game has finished loading)."),
                     width / 2, height / 2, 0xFF5555);
         } else if (shown.isEmpty()) {
             g.drawCenteredString(font, Component.literal("Drop a mod jar into the mods folder and it shows up here."),
                     width / 2, height / 2, 0xAAAAAA);
+        }
+    }
+
+    static void setPower(boolean on) {
+        dev.kestrel.neoforge.server.KestrelConfig.MASTER.set(on);
+        dev.kestrel.neoforge.server.KestrelConfig.MASTER.save();
+        dev.kestrel.neoforge.server.ServerFixes.configChanged();
+        if (on) {
+            dev.kestrel.neoforge.server.Cleanup.cancel();
+            KestrelClient.start(); // no-op if already running
         }
     }
 

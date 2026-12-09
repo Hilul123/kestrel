@@ -7,6 +7,7 @@ public final class KestrelConfig {
     private KestrelConfig() {}
 
     public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.BooleanValue MASTER;
     public static final ModConfigSpec.BooleanValue AI_THROTTLE;
     public static final ModConfigSpec.IntValue AI_DISTANCE;
     public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
@@ -31,6 +32,12 @@ public final class KestrelConfig {
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
+        b.push("general");
+        MASTER = b.comment("Master switch. false = Kestrel does nothing: every fix, cache and hot-loading is off and it writes no files.",
+                        "Takes effect at once for most things; after a restart Kestrel doesn't even hook into the game (no mixins).",
+                        "Server: /kestrel power on|off (owner only).")
+                .define("enabled", true);
+        b.pop();
         b.push("mobAi");
         AI_THROTTLE = b.comment("Mobs far from every player think (pathfinding, choosing goals) less often:",
                         "every 2nd tick from 'distance' blocks, every 4th tick from twice that.",
@@ -105,5 +112,24 @@ public final class KestrelConfig {
                 .define("mffsGlitchOnlyWhenUsed", true);
         b.pop();
         SPEC = b.build();
+    }
+
+    /** False if Kestrel was switched off when the game started, so none of its hooks are in the game (until a restart). */
+    public static boolean hooksActive() {
+        return !"off".equals(System.getProperty("kestrel.hooks"));
+    }
+
+    /** The master switch, or true while the config isn't loaded yet. */
+    public static boolean master() {
+        try {
+            return MASTER.get();
+        } catch (IllegalStateException notLoaded) {
+            return true;
+        }
+    }
+
+    /** A feature switch combined with the master switch. */
+    public static boolean on(ModConfigSpec.BooleanValue feature) {
+        return MASTER.get() && feature.get();
     }
 }

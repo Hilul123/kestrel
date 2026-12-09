@@ -2,6 +2,7 @@
   "required": false,
   "minVersion": "0.8",
   "package": "dev.kestrel.neoforge.mixin",
+  "plugin": "dev.kestrel.neoforge.mixin.KestrelMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "jei.ListElementInfoMixin",

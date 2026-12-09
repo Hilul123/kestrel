@@ -27,10 +27,10 @@ public final class ServerFixes {
         StructureCaches.reloadConfig();
         ModFixes.reloadConfig();
         try {
-            dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.ARS_SKY.get();
-            dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.GOGGLE_FOG.get();
-            dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.MAHOU_ENTITIES.get();
-            dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.MFFS_GLITCH.get();
+            dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.on(KestrelConfig.ARS_SKY);
+            dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);
+            dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.on(KestrelConfig.MAHOU_ENTITIES);
+            dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.on(KestrelConfig.MFFS_GLITCH);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }
@@ -41,6 +41,24 @@ public final class ServerFixes {
                 .requires(Access::any)
                 .then(SettingsGuard.configCommand())
                 .then(SettingsGuard.accessCommand())
+                .then(Commands.literal("power")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal(powerStatus()), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("on").requires(Access::owner).executes(ctx -> power(ctx.getSource(), true)))
+                        .then(Commands.literal("off").requires(Access::owner).executes(ctx -> power(ctx.getSource(), false))))
+                .then(Commands.literal("cleanup").requires(Access::owner)
+                        .executes(ctx -> cleanupInfo(ctx.getSource()))
+                        .then(Commands.literal("confirm").executes(ctx -> cleanup(ctx.getSource(), Cleanup.Mode.DATA)))
+                        .then(Commands.literal("uninstall")
+                                .executes(ctx -> {
+                                    ctx.getSource().sendSuccess(() -> Component.literal("Kestrel uninstall would delete:"
+                                            + Cleanup.describe(Cleanup.Mode.UNINSTALL)
+                                            + "\nConfirm with /kestrel cleanup uninstall confirm, then stop the server and remove the Kestrel jar."), false);
+                                    return 1;
+                                })
+                                .then(Commands.literal("confirm").executes(ctx -> cleanup(ctx.getSource(), Cleanup.Mode.UNINSTALL)))))
                 .then(Commands.literal("ai").requires(Access::admin)
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal("Kestrel far-mob AI throttle: "
@@ -95,6 +113,43 @@ public final class ServerFixes {
     private static int set(CommandSourceStack source, boolean on) {
         if (!guarded(source, "mobAi.enabled", on)) return 0;
         source.sendSuccess(() -> Component.literal("Kestrel far-mob AI throttle " + (on ? "on" : "off")), true);
+        return 1;
+    }
+
+    private static String powerStatus() {
+        String s = "Kestrel is " + (KestrelConfig.master() ? "ON" : "OFF");
+        if (KestrelConfig.master() && !KestrelConfig.hooksActive())
+            s += " (but it was off when the server started: most fixes need a restart to hook in)";
+        if (!KestrelConfig.master() && KestrelConfig.hooksActive())
+            s += " (all fixes inactive; after a restart it won't even hook into the game)";
+        if (Cleanup.scheduled() != null) s += ". Its files will be deleted when the server stops.";
+        return s;
+    }
+
+    private static int power(CommandSourceStack source, boolean on) {
+        if (on) Cleanup.cancel();
+        String error = SettingsGuard.change(source, "general.enabled", String.valueOf(on));
+        if (error != null && !error.contains("already")) {
+            source.sendFailure(Component.literal("Kestrel: " + error));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(powerStatus()), true);
+        return 1;
+    }
+
+    private static int cleanupInfo(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("Kestrel cleanup switches Kestrel off now and deletes, when the server stops:"
+                + Cleanup.describe(Cleanup.Mode.DATA)
+                + "\nConfirm with /kestrel cleanup confirm. To remove Kestrel completely (configs too): /kestrel cleanup uninstall."
+                + "\nUndo before the server stops: /kestrel power on."), false);
+        return 1;
+    }
+
+    private static int cleanup(CommandSourceStack source, Cleanup.Mode mode) {
+        Cleanup.schedule(mode);
+        source.sendSuccess(() -> Component.literal("Kestrel is now OFF. Its files will be deleted when the server stops"
+                + (mode == Cleanup.Mode.UNINSTALL ? ", configs included. Remove the Kestrel jar before the next start." : "; the config stays (switched off).")
+                + " Changed your mind? /kestrel power on"), true);
         return 1;
     }
 

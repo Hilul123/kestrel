@@ -74,9 +74,9 @@ public final class ModFixes {
 
     static void reloadConfig() {
         try {
-            flamingoSlots = KestrelConfig.FLAMINGO_SLOTS.get();
-            cosmeticAsyncSave = KestrelConfig.COSMETIC_ASYNC_SAVE.get();
-            aetherSequentialCape = KestrelConfig.AETHER_CAPE.get();
+            flamingoSlots = KestrelConfig.on(KestrelConfig.FLAMINGO_SLOTS);
+            cosmeticAsyncSave = KestrelConfig.on(KestrelConfig.COSMETIC_ASYNC_SAVE);
+            aetherSequentialCape = KestrelConfig.on(KestrelConfig.AETHER_CAPE);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

@@ -17,7 +17,7 @@ public final class MobAi {
 
     static void reloadConfig() {
         try {
-            enabled = KestrelConfig.AI_THROTTLE.get();
+            enabled = KestrelConfig.on(KestrelConfig.AI_THROTTLE);
             distance = KestrelConfig.AI_DISTANCE.get();
         } catch (IllegalStateException notLoaded) {
             // config not loaded yet: keep defaults

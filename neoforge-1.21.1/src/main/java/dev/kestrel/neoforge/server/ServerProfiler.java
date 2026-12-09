@@ -305,6 +305,14 @@ public final class ServerProfiler {
     }
 
     private static int start(CommandSourceStack source, int seconds, boolean chunksOnly) {
+        if (!KestrelConfig.master()) {
+            source.sendFailure(Component.literal("Kestrel is switched off on this server (/kestrel power on)."));
+            return 0;
+        }
+        if (!KestrelConfig.hooksActive()) {
+            source.sendFailure(Component.literal("Kestrel was off when the server started, so its measuring hooks aren't installed. Restart the server first."));
+            return 0;
+        }
         if (active) {
             source.sendFailure(Component.literal("Kestrel: a measurement is already running; use /kestrel profile stop."));
             return 0;

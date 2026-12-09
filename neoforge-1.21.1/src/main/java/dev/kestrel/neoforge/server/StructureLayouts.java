@@ -62,8 +62,8 @@ public final class StructureLayouts {
 
     static void reloadConfig() {
         try {
-            enabled = KestrelConfig.FAST_STRUCTURE_LAYOUTS.get();
-            maxChecks = KestrelConfig.STRUCTURE_PIECE_CHECKS.get();
+            enabled = KestrelConfig.on(KestrelConfig.FAST_STRUCTURE_LAYOUTS);
+            maxChecks = KestrelConfig.master() ? KestrelConfig.STRUCTURE_PIECE_CHECKS.get() : 0;
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

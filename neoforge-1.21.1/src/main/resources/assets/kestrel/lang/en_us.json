@@ -4,7 +4,7 @@
   "kestrel.screen.title": "Kestrel: mods added this session",
   "kestrel.configuration.title": "Kestrel settings",
   "kestrel.configuration.mobAi": "Far-mob AI throttle",
-  "kestrel.configuration.enabled": "Throttle far mobs",
+  "kestrel.configuration.enabled": "Kestrel on (master switch)",
   "kestrel.configuration.distance": "Start distance (blocks)",
   "kestrel.configuration.worldgen": "World generation",
   "kestrel.configuration.parallelSteps": "Parallel generation steps",
@@ -37,5 +37,7 @@
   "kestrel.configuration.serverInfo": "Server info for players",
   "kestrel.configuration.serverInfo.button": "Open",
   "kestrel.configuration.shareWithPlayers": "Share server info with players",
-  "kestrel.configuration.operatorsOnly": "Only with operators"
+  "kestrel.configuration.operatorsOnly": "Only with operators",
+  "kestrel.configuration.general": "General",
+  "kestrel.configuration.general.button": "Open"
 }

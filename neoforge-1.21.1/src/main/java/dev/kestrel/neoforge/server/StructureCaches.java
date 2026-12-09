@@ -146,9 +146,9 @@ public final class StructureCaches {
 
     static void reloadConfig() {
         try {
-            upgradeCache = KestrelConfig.STRUCTURE_UPGRADE_CACHE.get();
-            keepTemplates = KestrelConfig.KEEP_TEMPLATES.get();
-            heightCache = KestrelConfig.HEIGHT_CACHE.get();
+            upgradeCache = KestrelConfig.on(KestrelConfig.STRUCTURE_UPGRADE_CACHE);
+            keepTemplates = KestrelConfig.on(KestrelConfig.KEEP_TEMPLATES);
+            heightCache = KestrelConfig.on(KestrelConfig.HEIGHT_CACHE);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

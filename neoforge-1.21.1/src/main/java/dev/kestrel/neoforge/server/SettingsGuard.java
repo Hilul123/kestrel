@@ -240,6 +240,7 @@ public final class SettingsGuard {
     }
 
     private static void aboutToStart() {
+        if (!KestrelConfig.master()) return; // switched off: touch no files
         Access.reload();
         Path marker = startingMarker();
         Path lastGood = backupDir().resolve("last-good.json");
@@ -261,6 +262,7 @@ public final class SettingsGuard {
     }
 
     private static void started() {
+        if (!KestrelConfig.master()) return;
         try {
             Files.deleteIfExists(startingMarker());
             Files.createDirectories(backupDir());
