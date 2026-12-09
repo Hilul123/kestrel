@@ -114,6 +114,36 @@ public final class ServerProfiler {
         return active && !lite && Thread.currentThread() == serverThread;
     }
 
+    /** Server-thread waits for chunks that weren't ready (only waits over 1 ms count). */
+    private static int chunkWaitDepth;
+    private static long chunkWaitStart, chunkWaits, chunkWaitNanos, chunkWaitWorst;
+    /** Garbage collection during the session. */
+    private static long gcCountStart, gcMillisStart;
+
+    public static void chunkWaitStart() {
+        if (chunkWaitDepth++ == 0) chunkWaitStart = System.nanoTime();
+    }
+
+    public static void chunkWaitEnd() {
+        if (chunkWaitDepth == 0) return;
+        if (--chunkWaitDepth > 0) return;
+        long took = System.nanoTime() - chunkWaitStart;
+        if (took > 1_000_000L) {
+            chunkWaits++;
+            chunkWaitNanos += took;
+            chunkWaitWorst = Math.max(chunkWaitWorst, took);
+        }
+    }
+
+    private static long[] gcTotals() {
+        long count = 0, millis = 0;
+        for (var gc : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            count += Math.max(0, gc.getCollectionCount());
+            millis += Math.max(0, gc.getCollectionTime());
+        }
+        return new long[]{count, millis};
+    }
+
     /** {@code /kestrel chunks}: no timing hooks, only counts, so it doesn't slow anything down. */
     private static boolean lite;
 
@@ -294,6 +324,11 @@ public final class ServerProfiler {
             p.open = 0;
         }
         lite = chunksOnly;
+        chunkWaitDepth = 0;
+        chunkWaits = chunkWaitNanos = chunkWaitWorst = 0;
+        long[] gc = gcTotals();
+        gcCountStart = gc[0];
+        gcMillisStart = gc[1];
         WorldgenProfiler.start(chunksOnly);
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
         ticks = 0;
@@ -359,6 +394,11 @@ public final class ServerProfiler {
                 "chunks not ready within view distance: %.0f of %.0f on average (max %d); nearest missing chunk %.1f chunks away on average, closest %d",
                 (double) missingSum / nearSamples, (double) viewSum / nearSamples, missingMax,
                 (double) nearestSum / nearSamples, nearestMin));
+        report.note(String.format(java.util.Locale.ROOT, "server thread waiting for unready chunks: %d waits, %.0f ms total, worst %.1f ms",
+                chunkWaits, chunkWaitNanos / 1e6, chunkWaitWorst / 1e6));
+        long[] gcEnd = gcTotals();
+        report.note(String.format(java.util.Locale.ROOT, "garbage collection (whole game): %d runs, %d ms total",
+                gcEnd[0] - gcCountStart, gcEnd[1] - gcMillisStart));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
         report.note(String.format(java.util.Locale.ROOT, "one-at-a-time threads busy: generation queue %.0f%%, light %.0f%% (100%% = bottleneck)",
                 100.0 * WorldgenProfiler.queueNanos() / Math.max(1, wall), 100.0 * WorldgenProfiler.lightNanos() / Math.max(1, wall)));
