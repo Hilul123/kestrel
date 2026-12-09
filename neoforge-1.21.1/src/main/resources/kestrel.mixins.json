@@ -11,7 +11,8 @@
     "client.ReliquifiedGoggleFogMixin",
     "client.MahouEntityListMixin",
     "client.MffsGlitchMixin",
-    "client.RenderTargetWriteMixin"
+    "client.RenderTargetWriteMixin",
+    "client.AetherCapeStreamMixin"
   ],
   "injectors": {
     "defaultRequire": 0

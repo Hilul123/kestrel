@@ -21,6 +21,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue HEIGHT_CACHE;
     public static final ModConfigSpec.BooleanValue FLAMINGO_SLOTS;
     public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
+    public static final ModConfigSpec.BooleanValue AETHER_CAPE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
     public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
@@ -79,6 +80,9 @@ public final class KestrelConfig {
         COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
                         "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
                 .define("cosmeticArmorBackgroundSave", true);
+        AETHER_CAPE = b.comment("Aether: find the cape slot with a plain loop instead of a parallel stream. It runs for every",
+                        "player model lookup (several times a frame) and woke the shared thread pool each time (~5% of the render thread).")
+                .define("aetherCapeWithoutParallelStream", true);
         b.pop();
         b.push("clientFixes");
         ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",

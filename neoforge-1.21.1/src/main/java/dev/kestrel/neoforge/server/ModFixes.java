@@ -34,6 +34,9 @@ public final class ModFixes {
         return slots;
     }
 
+    // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----
+    public static volatile boolean aetherSequentialCape = true;
+
     // ---- Cosmetic Armor Reworked: saving ----
     // It writes each player's cosmetic armor file on the server thread with a forced disk sync on every
     // autosave (~100 ms). Kestrel writes it on a background thread instead, in order, and waits for
@@ -73,6 +76,7 @@ public final class ModFixes {
         try {
             flamingoSlots = KestrelConfig.FLAMINGO_SLOTS.get();
             cosmeticAsyncSave = KestrelConfig.COSMETIC_ASYNC_SAVE.get();
+            aetherSequentialCape = KestrelConfig.AETHER_CAPE.get();
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }
