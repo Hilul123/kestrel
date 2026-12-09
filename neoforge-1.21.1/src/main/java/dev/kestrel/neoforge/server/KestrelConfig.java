@@ -12,6 +12,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
     public static final ModConfigSpec.BooleanValue PARALLEL_STRUCTURE_STARTS;
     public static final ModConfigSpec.BooleanValue PARALLEL_FEATURES;
+    public static final ModConfigSpec.IntValue WORLDGEN_THREADS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -34,6 +35,9 @@ public final class KestrelConfig {
                         "whose 3x3 areas don't touch. Faster, but a mod whose features aren't thread-safe could misbehave.",
                         "Toggle in game: /kestrel worldgen features on|off")
                 .define("parallelFeatures", false);
+        WORLDGEN_THREADS = b.comment("Threads for Kestrel's parallel world generation. 0 = automatic: all cores but 3 in",
+                        "singleplayer (server, client render, chunk meshes), all but 2 on a dedicated server. Needs a restart.")
+                .defineInRange("threads", 0, 0, 64);
         b.pop();
         SPEC = b.build();
     }

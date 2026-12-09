@@ -81,6 +81,8 @@ public final class ServerProfiler {
     private static long chunksSent, sendSamples, waitingSum, batchesSum;
     private static double desiredSum;
     private static boolean sendStatsBroken;
+    /** Chunks within view distance that aren't ready yet, sampled once a second per player. */
+    private static long missingSum, viewSum, nearestSum, nearSamples, missingMax, nearestMin;
 
     private static final class Stat {
         final String mod;
@@ -183,6 +185,32 @@ public final class ServerProfiler {
         }
     }
 
+    private static void sampleMissingChunks(MinecraftServer server) {
+        int vd = server.getPlayerList().getViewDistance();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            var chunks = p.serverLevel().getChunkSource();
+            var c = p.chunkPosition();
+            long missing = 0, inView = 0, nearest = vd + 1;
+            for (int dx = -vd; dx <= vd; dx++) {
+                for (int dz = -vd; dz <= vd; dz++) {
+                    int d2 = dx * dx + dz * dz;
+                    if (d2 > vd * vd) continue;
+                    inView++;
+                    if (chunks.getChunkNow(c.x + dx, c.z + dz) == null) {
+                        missing++;
+                        nearest = Math.min(nearest, (long) Math.floor(Math.sqrt(d2)));
+                    }
+                }
+            }
+            missingSum += missing;
+            viewSum += inView;
+            missingMax = Math.max(missingMax, missing);
+            nearestSum += nearest;
+            nearestMin = Math.min(nearestMin, nearest);
+            nearSamples++;
+        }
+    }
+
     private static void onChunkSent(ChunkWatchEvent.Sent e) {
         if (active()) chunksSent++;
     }
@@ -243,6 +271,8 @@ public final class ServerProfiler {
         slowTicks = 0;
         MobAi.skipped = 0;
         chunksSent = sendSamples = waitingSum = batchesSum = 0;
+        missingSum = viewSum = nearestSum = nearSamples = missingMax = 0;
+        nearestMin = Long.MAX_VALUE;
         desiredSum = 0;
         for (WorldPart p : WorldPart.values()) {
             p.nanos = 0;
@@ -279,6 +309,7 @@ public final class ServerProfiler {
         if (took > 50_000_000L) slowTicks++;
         ticks++;
         sampleChunkSending(server);
+        if (ticks % 20 == 0) sampleMissingChunks(server);
         if (ticks >= targetTicks) finish(server);
     }
 
@@ -305,8 +336,13 @@ public final class ServerProfiler {
         if (sendSamples > 0) report.note(String.format(java.util.Locale.ROOT,
                 "chunk sending: %.1f chunks/s sent; per player on average %.1f ready but not yet sent, client asks for %.1f per tick, %.1f batches awaiting client reply",
                 chunksSent / secs, (double) waitingSum / sendSamples, desiredSum / sendSamples, (double) batchesSum / sendSamples));
+        if (nearSamples > 0) report.note(String.format(java.util.Locale.ROOT,
+                "chunks not ready within view distance: %.0f of %.0f on average (max %d); nearest missing chunk %.1f chunks away on average, closest %d",
+                (double) missingSum / nearSamples, (double) viewSum / nearSamples, missingMax,
+                (double) nearestSum / nearSamples, nearestMin));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
-        report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on, features " + (ParallelWorldgen.features ? "on" : "off") : "off"));
+        report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on, features " + (ParallelWorldgen.features ? "on" : "off")
+                + ", " + ParallelWorldgen.threads + " threads (" + Runtime.getRuntime().availableProcessors() + " cores)" : "off"));
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))

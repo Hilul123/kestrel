@@ -2,11 +2,16 @@ package dev.kestrel.neoforge.server;
 
 import dev.kestrel.neoforge.KestrelCommon;
 import dev.kestrel.core.server.AreaLocks;
-import net.minecraft.Util;
+import dev.kestrel.core.server.WorkerCount;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /** Runs single-chunk generation steps on the worker pool instead of the one-at-a-time queue. */
@@ -19,6 +24,40 @@ public final class ParallelWorldgen {
     static volatile boolean structureStarts = true;
     static volatile boolean features = false;
     private static final AreaLocks LOCKS = new AreaLocks(4096);
+    private static volatile ExecutorService pool;
+
+    /**
+     * Kestrel's own worker pool with lower priority, so generation never takes the cores the
+     * server thread (and in singleplayer the client) needs. Size is fixed at first use.
+     */
+    static Executor pool() {
+        ExecutorService p = pool;
+        if (p != null) return p;
+        synchronized (ParallelWorldgen.class) {
+            if (pool == null) {
+                int configured = 0;
+                try {
+                    configured = KestrelConfig.WORLDGEN_THREADS.get();
+                } catch (IllegalStateException notLoaded) {
+                    // automatic
+                }
+                int n = WorkerCount.worldgenThreads(configured, Runtime.getRuntime().availableProcessors(),
+                        FMLEnvironment.dist.isClient());
+                AtomicInteger id = new AtomicInteger();
+                pool = Executors.newFixedThreadPool(n, r -> {
+                    Thread t = new Thread(r, "Kestrel Worldgen #" + id.incrementAndGet());
+                    t.setDaemon(true);
+                    t.setPriority(Thread.NORM_PRIORITY - 1);
+                    return t;
+                });
+                threads = n;
+                KestrelCommon.LOG.info("Kestrel: parallel world generation uses {} threads", n);
+            }
+            return pool;
+        }
+    }
+
+    static volatile int threads;
 
     static void reloadConfig() {
         try {
@@ -59,7 +98,7 @@ public final class ParallelWorldgen {
             }
         };
         try {
-            return CompletableFuture.supplyAsync(locked, Util.backgroundExecutor()).thenCompose(f -> f);
+            return CompletableFuture.supplyAsync(locked, pool()).thenCompose(f -> f);
         } catch (RuntimeException rejected) {
             return work.get();
         }
@@ -68,7 +107,7 @@ public final class ParallelWorldgen {
     public static CompletableFuture<ChunkAccess> run(Step step, Supplier<CompletableFuture<ChunkAccess>> work) {
         if (!enabled || (step == Step.STRUCTURE_STARTS && !structureStarts)) return work.get();
         try {
-            return CompletableFuture.supplyAsync(work, Util.backgroundExecutor()).thenCompose(f -> f);
+            return CompletableFuture.supplyAsync(work, pool()).thenCompose(f -> f);
         } catch (RuntimeException rejected) {
             // pool shutting down: run it here as vanilla would
             KestrelCommon.LOG.debug("Kestrel: worker pool refused a generation step, running it inline", rejected);
