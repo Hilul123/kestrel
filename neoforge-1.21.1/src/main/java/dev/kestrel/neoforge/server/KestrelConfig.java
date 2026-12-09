@@ -16,6 +16,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.IntValue CHUNK_LOADS;
     public static final ModConfigSpec.BooleanValue FAST_STRUCTURE_LAYOUTS;
     public static final ModConfigSpec.IntValue STRUCTURE_PIECE_CHECKS;
+    public static final ModConfigSpec.BooleanValue ARS_SKY;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -54,6 +55,11 @@ public final class KestrelConfig {
                         "(stops broken structure pools from taking minutes). Deterministic: same seed, same result.",
                         "Normal structures need far fewer. 0 = no limit.")
                 .defineInRange("maxPieceChecks", 100000, 0, Integer.MAX_VALUE);
+        b.pop();
+        b.push("clientFixes");
+        ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",
+                        "Kestrel only does that while a sky block is on screen. Looks the same, saves ~0.2 ms per frame.")
+                .define("arsSkyOnlyWhenVisible", true);
         b.pop();
         SPEC = b.build();
     }

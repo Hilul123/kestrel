@@ -19,6 +19,11 @@ public final class ServerFixes {
         MobAi.reloadConfig();
         ParallelWorldgen.reloadConfig();
         StructureLayouts.reloadConfig();
+        try {
+            dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.ARS_SKY.get();
+        } catch (IllegalStateException notLoaded) {
+            // keep defaults
+        }
     }
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
