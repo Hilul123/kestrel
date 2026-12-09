@@ -78,9 +78,9 @@ public final class JeiSearchCache {
     /** Computes the cache key for the current world/server and starts reading the file in the background. */
     public static synchronized void start() {
         String newKey = computeKey();
+        seen.clear();
         if (newKey.equals(key) && loading != null) return;
         key = newKey;
-        seen.clear();
         hits.set(0);
         misses.set(0);
         missNanos.set(0);
@@ -129,6 +129,8 @@ public final class JeiSearchCache {
         if (m == 0) return;
         Map<String, Set<String>> snapshot = Map.copyOf(seen);
         Path file = dir().resolve(key + ".bin");
+        // Rejoining in this session uses what was just built, not the (older or missing) file read at login.
+        loading = CompletableFuture.completedFuture(snapshot);
         CompletableFuture.runAsync(() -> write(file, snapshot));
         misses.set(0);
         hits.set(0);
