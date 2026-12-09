@@ -18,6 +18,7 @@ public final class ServerFixes {
     public static void configChanged() {
         MobAi.reloadConfig();
         ParallelWorldgen.reloadConfig();
+        StructureLayouts.reloadConfig();
     }
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -42,7 +43,16 @@ public final class ServerFixes {
                                 .then(Commands.literal("on").executes(ctx -> setFeatures(ctx.getSource(), true)))
                                 .then(Commands.literal("off").executes(ctx -> setFeatures(ctx.getSource(), false))))
                         .then(Commands.literal("on").executes(ctx -> setWorldgen(ctx.getSource(), true)))
-                        .then(Commands.literal("off").executes(ctx -> setWorldgen(ctx.getSource(), false)))));
+                        .then(Commands.literal("off").executes(ctx -> setWorldgen(ctx.getSource(), false))))
+                .then(Commands.literal("structures")
+                        .executes(ctx -> {
+                            ctx.getSource().sendSuccess(() -> Component.literal("Kestrel fast structure layouts: "
+                                    + (StructureLayouts.enabled ? "on" : "off") + ", limit "
+                                    + (StructureLayouts.maxChecks > 0 ? StructureLayouts.maxChecks + " piece checks per structure" : "off")), false);
+                            return 1;
+                        })
+                        .then(Commands.literal("on").executes(ctx -> setStructures(ctx.getSource(), true)))
+                        .then(Commands.literal("off").executes(ctx -> setStructures(ctx.getSource(), false)))));
     }
 
     private static int setWorldgen(CommandSourceStack source, boolean on) {
@@ -55,6 +65,13 @@ public final class ServerFixes {
         ParallelWorldgen.setFeatures(on);
         source.sendSuccess(() -> Component.literal("Kestrel parallel features " + (on ? "on (experimental)" : "off")
                 + (ParallelWorldgen.enabled ? "" : "; note: /kestrel worldgen is off, so this has no effect")), true);
+        return 1;
+    }
+
+    private static int setStructures(CommandSourceStack source, boolean on) {
+        StructureLayouts.setEnabled(on);
+        source.sendSuccess(() -> Component.literal("Kestrel fast structure layouts " + (on ? "on" : "off")
+                + " (applies to structures generated from now on)"), true);
         return 1;
     }
 

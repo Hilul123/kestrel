@@ -404,6 +404,9 @@ public final class ServerProfiler {
                 100.0 * WorldgenProfiler.queueNanos() / Math.max(1, wall), 100.0 * WorldgenProfiler.lightNanos() / Math.max(1, wall)));
         report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on, features " + (ParallelWorldgen.features ? "on" : "off")
                 + ", " + ParallelWorldgen.threads + " threads, " + ParallelWorldgen.chunkLoads + " chunks at once (" + Runtime.getRuntime().availableProcessors() + " cores)" : "off"));
+        report.note("fast structure layouts: " + (StructureLayouts.enabled ? "on" : "off") + ", since game start "
+                + StructureLayouts.fastChecks.get() + " fast piece checks, " + StructureLayouts.capped.get()
+                + " layouts finished early at the limit of " + StructureLayouts.maxChecks);
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))

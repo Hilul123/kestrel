@@ -23,6 +23,7 @@
     "server.ChunkLoadLimitMixin",
     "server.WorldgenQueueMixin",
     "server.LightThreadMixin",
-    "server.ChunkWaitMixin"
+    "server.ChunkWaitMixin",
+    "server.StructureLayoutMixin"
   ]
 }

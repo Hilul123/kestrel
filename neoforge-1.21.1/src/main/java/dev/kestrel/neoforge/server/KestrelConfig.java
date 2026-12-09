@@ -14,6 +14,8 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue PARALLEL_FEATURES;
     public static final ModConfigSpec.IntValue WORLDGEN_THREADS;
     public static final ModConfigSpec.IntValue CHUNK_LOADS;
+    public static final ModConfigSpec.BooleanValue FAST_STRUCTURE_LAYOUTS;
+    public static final ModConfigSpec.IntValue STRUCTURE_PIECE_CHECKS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -42,6 +44,16 @@ public final class KestrelConfig {
         CHUNK_LOADS = b.comment("How many chunks around players may load or generate at once. Vanilla: 4.",
                         "0 = automatic (4 per worldgen thread) while parallelSteps is on. Needs a world reload.")
                 .defineInRange("chunksAtOnce", 0, 0, 256);
+        b.pop();
+        b.push("structures");
+        FAST_STRUCTURE_LAYOUTS = b.comment("Fast jigsaw layouts (villages, outposts, most mod structures): placed pieces are kept",
+                        "as a box list instead of one ever more complex shape. Same structures, much faster.",
+                        "Toggle in game: /kestrel structures on|off")
+                .define("fastLayouts", true);
+        STRUCTURE_PIECE_CHECKS = b.comment("Safety limit: piece checks per structure layout before Kestrel finishes it early",
+                        "(stops broken structure pools from taking minutes). Deterministic: same seed, same result.",
+                        "Normal structures need far fewer. 0 = no limit.")
+                .defineInRange("maxPieceChecks", 100000, 0, Integer.MAX_VALUE);
         b.pop();
         SPEC = b.build();
     }
