@@ -32,6 +32,8 @@
     "server.ChunkWaitMixin",
     "server.StructureLayoutMixin",
     "server.StructureTemplateLoadMixin",
-    "server.TerrainHeightMixin"
+    "server.TerrainHeightMixin",
+    "server.HeliumFlamingoMixin",
+    "server.CosmeticArmorSaveMixin"
   ]
 }

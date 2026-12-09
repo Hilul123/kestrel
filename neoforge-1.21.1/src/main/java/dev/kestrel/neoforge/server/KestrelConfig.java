@@ -16,6 +16,11 @@ public final class KestrelConfig {
     public static final ModConfigSpec.IntValue CHUNK_LOADS;
     public static final ModConfigSpec.BooleanValue FAST_STRUCTURE_LAYOUTS;
     public static final ModConfigSpec.IntValue STRUCTURE_PIECE_CHECKS;
+    public static final ModConfigSpec.BooleanValue STRUCTURE_UPGRADE_CACHE;
+    public static final ModConfigSpec.BooleanValue KEEP_TEMPLATES;
+    public static final ModConfigSpec.BooleanValue HEIGHT_CACHE;
+    public static final ModConfigSpec.BooleanValue FLAMINGO_SLOTS;
+    public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
     public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
@@ -58,6 +63,21 @@ public final class KestrelConfig {
                         "(stops broken structure pools from taking minutes). Deterministic: same seed, same result.",
                         "Normal structures need far fewer. 0 = no limit.")
                 .defineInRange("maxPieceChecks", 100000, 0, Integer.MAX_VALUE);
+        STRUCTURE_UPGRADE_CACHE = b.comment("Many mods ship structure files from old Minecraft versions that are upgraded block by block",
+                        "on every load. Kestrel keeps the upgraded copy in .kestrel/cache/structures (safe to delete).")
+                .define("upgradeCache", true);
+        KEEP_TEMPLATES = b.comment("Keep loaded structure templates for the session, like vanilla does, even if another mod",
+                        "(ModernFix) lets memory pressure drop them, which makes them load again and again.")
+                .define("keepTemplatesLoaded", true);
+        HEIGHT_CACHE = b.comment("Remember terrain heights that structures ask for before the terrain exists (same answers, computed once).")
+                .define("terrainHeightCache", true);
+        b.pop();
+        b.push("modFixes");
+        FLAMINGO_SLOTS = b.comment("Reliquified Artifacts: look up the Helium Flamingo's slots once per tick instead of on every swim check.")
+                .define("heliumFlamingoSlotsPerTick", true);
+        COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
+                        "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
+                .define("cosmeticArmorBackgroundSave", true);
         b.pop();
         b.push("clientFixes");
         ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",

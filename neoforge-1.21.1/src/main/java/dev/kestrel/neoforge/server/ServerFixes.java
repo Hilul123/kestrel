@@ -13,12 +13,18 @@ public final class ServerFixes {
 
     public static void register(IEventBus gameBus) {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
+        gameBus.addListener(net.neoforged.neoforge.event.server.ServerStoppedEvent.class, e -> {
+            ModFixes.flushWrites();
+            StructureCaches.clear();
+        });
     }
 
     public static void configChanged() {
         MobAi.reloadConfig();
         ParallelWorldgen.reloadConfig();
         StructureLayouts.reloadConfig();
+        StructureCaches.reloadConfig();
+        ModFixes.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.ARS_SKY.get();
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.GOGGLE_FOG.get();

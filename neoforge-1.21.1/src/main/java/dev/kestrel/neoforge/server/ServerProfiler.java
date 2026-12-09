@@ -333,6 +333,7 @@ public final class ServerProfiler {
         gcMillisStart = gc[1];
         WorldgenProfiler.start(chunksOnly);
         StructureLayouts.resetStats();
+        StructureCaches.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         ticks = 0;
@@ -417,6 +418,7 @@ public final class ServerProfiler {
                 + ", " + ParallelWorldgen.threads + " threads, " + ParallelWorldgen.chunkLoads + " chunks at once (" + Runtime.getRuntime().availableProcessors() + " cores)" : "off"));
         report.note(StructureLayouts.statsLine());
         report.note(StructureLayouts.costLine());
+        report.note(StructureCaches.statsLine());
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
