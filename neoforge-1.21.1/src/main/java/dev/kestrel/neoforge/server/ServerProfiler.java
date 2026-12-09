@@ -15,6 +15,7 @@ import net.neoforged.bus.api.EventListener;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -58,6 +59,22 @@ public final class ServerProfiler {
     private static final long[] frameChildren = new long[MAX_DEPTH];
     private static int depth;
 
+    /** Parts of the world tick that belong to no mod. */
+    public enum WorldPart {
+        CHUNK_UPKEEP("chunk upkeep"), SPAWNING("spawning+random ticks"), CHUNK_TASKS("chunk tasks (load/gen)");
+
+        final String label;
+        long nanos;
+        int open;
+
+        WorldPart(String label) {
+            this.label = label;
+        }
+    }
+
+    private static boolean inTick;
+    private static long newChunks, loadedChunks;
+
     private static final class Stat {
         final String mod;
         long nanos, calls;
@@ -71,6 +88,7 @@ public final class ServerProfiler {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
         gameBus.addListener(ServerTickEvent.Pre.class, e -> onTickStart());
         gameBus.addListener(ServerTickEvent.Post.class, e -> onTickEnd(e.getServer()));
+        gameBus.addListener(ChunkEvent.Load.class, ServerProfiler::onChunkLoad);
         gameBus.addListener(ServerStoppingEvent.class, e -> {
             if (active) finish(e.getServer());
         });
@@ -126,6 +144,26 @@ public final class ServerProfiler {
         stat.calls++;
     }
 
+    /** Chunk tasks also run between ticks (spare time); only time inside ticks costs TPS. */
+    public static void worldStart(WorldPart part) {
+        if (!inTick) return;
+        part.open++;
+        push();
+    }
+
+    public static void worldEnd(WorldPart part) {
+        if (part.open == 0) return;
+        part.open--;
+        long own = pop();
+        if (own > 0) part.nanos += own;
+    }
+
+    private static void onChunkLoad(ChunkEvent.Load e) {
+        if (!active() || e.getLevel().isClientSide()) return;
+        if (e.isNewChunk()) newChunks++;
+        else loadedChunks++;
+    }
+
     private static BusTimer.Meter eventMeter(String mod) {
         LongAdder adder = events.computeIfAbsent(mod, k -> new LongAdder());
         return new BusTimer.Meter() {
@@ -170,6 +208,12 @@ public final class ServerProfiler {
         entityTypes.clear();
         blockEntityTypes.clear();
         depth = 0;
+        newChunks = 0;
+        loadedChunks = 0;
+        for (WorldPart p : WorldPart.values()) {
+            p.nanos = 0;
+            p.open = 0;
+        }
         undo = BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
         ticks = 0;
         tickNanos = 0;
@@ -187,9 +231,12 @@ public final class ServerProfiler {
         if (!active) return;
         tickStart = System.nanoTime();
         depth = 0;
+        inTick = true;
+        for (WorldPart p : WorldPart.values()) p.open = 0;
     }
 
     private static void onTickEnd(MinecraftServer server) {
+        inTick = false;
         if (!active || tickStart == 0) return;
         tickNanos += System.nanoTime() - tickStart;
         ticks++;
@@ -198,6 +245,7 @@ public final class ServerProfiler {
 
     private static void finish(MinecraftServer server) {
         active = false;
+        inTick = false;
         long wall = System.nanoTime() - startNanos;
         BusTimer.unwrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, undo);
         undo = null;
@@ -211,6 +259,10 @@ public final class ServerProfiler {
             report.detail("entity " + EntityType.getKey(type), st.nanos, st.calls);
         });
         events.forEach((mod, n) -> report.add(Category.EVENTS, mod, n.sum()));
+        for (WorldPart p : WorldPart.values()) report.world(p.label, p.nanos);
+        double secs = Math.max(1e-9, wall / 1e9);
+        report.note(String.format(java.util.Locale.ROOT, "chunks: %d newly generated (%.1f/s), %d loaded from disk (%.1f/s)",
+                newChunks, newChunks / secs, loadedChunks, loadedChunks / secs));
 
         List<String> top = new ArrayList<>(report.lines(10));
         top.addAll(report.detailLines(5));

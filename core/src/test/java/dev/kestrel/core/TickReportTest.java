@@ -52,4 +52,16 @@ class TickReportTest {
         assertEquals(2, lines.size());
         assertTrue(lines.get(1).contains("minecraft:zombie") && lines.get(1).contains("count    40.0"), lines.get(1));
     }
+
+    @Test
+    void worldPartsAreSubtractedFromEverythingElse() {
+        TickReport r = new TickReport(100, 3_000_000_000L, 5_000_000_000L)
+                .add(Category.ENTITIES, "minecraft", 500_000_000L)   // 5 ms
+                .world("chunk tasks", 1_000_000_000L)                 // 10 ms
+                .note("120 new chunks");
+        assertEquals(15.0, r.otherMsPerTick(), 1e-9);
+        var lines = r.lines(0);
+        assertTrue(lines.stream().anyMatch(l -> l.contains("chunk tasks") && l.contains("10.00 ms")), lines.toString());
+        assertTrue(lines.get(lines.size() - 1).contains("120 new chunks"));
+    }
 }

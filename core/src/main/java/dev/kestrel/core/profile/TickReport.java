@@ -29,6 +29,8 @@ public final class TickReport {
 
     private final Map<String, EnumMap<Category, Long>> nanos = new HashMap<>();
     private final Map<String, long[]> details = new HashMap<>();
+    private final Map<String, Long> world = new java.util.LinkedHashMap<>();
+    private final List<String> notes = new ArrayList<>();
     private final long ticks;
     private final long tickNanos;
     private final long wallNanos;
@@ -47,6 +49,18 @@ public final class TickReport {
     public TickReport add(Category category, String mod, long nanos) {
         if (nanos <= 0) return this;
         this.nanos.computeIfAbsent(mod, k -> new EnumMap<>(Category.class)).merge(category, nanos, Long::sum);
+        return this;
+    }
+
+    /** Adds time for a part of the world tick that belongs to no mod (e.g. chunk loading). */
+    public TickReport world(String label, long nanos) {
+        if (nanos > 0) world.merge(label, nanos, Long::sum);
+        return this;
+    }
+
+    /** A line printed under the world section (e.g. how many chunks were generated). */
+    public TickReport note(String line) {
+        notes.add(line);
         return this;
     }
 
@@ -93,7 +107,8 @@ public final class TickReport {
 
     /** Time in ticks that no measured mod accounts for (world, chunks, vanilla, unmeasured mod code). */
     public double otherMsPerTick() {
-        double measured = rows().stream().mapToDouble(Row::totalMsPerTick).sum();
+        double measured = rows().stream().mapToDouble(Row::totalMsPerTick).sum()
+                + world.values().stream().mapToLong(Long::longValue).sum() / 1e6 / ticks;
         return Math.max(0, msPerTick() - measured);
     }
 
@@ -135,8 +150,11 @@ public final class TickReport {
             out.add(String.format(Locale.ROOT, "%2d. %-24s %6.2f ms  %5.1f%%  (%s)", i + 1, r.mod(), r.totalMsPerTick(),
                     r.percentOfTick(), parts));
         }
-        out.add(String.format(Locale.ROOT, "    %-24s %6.2f ms  (world, chunks, vanilla and code not measured per mod)",
+        world.forEach((label, ns) -> out.add(String.format(Locale.ROOT, "    %-24s %6.2f ms  %5.1f%%", label,
+                ns / 1e6 / ticks, msPerTick() <= 0 ? 0 : 100 * (ns / 1e6 / ticks) / msPerTick())));
+        out.add(String.format(Locale.ROOT, "    %-24s %6.2f ms  (vanilla world upkeep and code not measured per mod)",
                 "everything else", otherMsPerTick()));
+        notes.forEach(note -> out.add("    " + note));
         return out;
     }
 }
