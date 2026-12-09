@@ -12,6 +12,7 @@
   },
   "mixins": [
     "server.LevelTickMixin",
-    "server.ChunkCacheMixin"
+    "server.ChunkCacheMixin",
+    "server.MobAiMixin"
   ]
 }

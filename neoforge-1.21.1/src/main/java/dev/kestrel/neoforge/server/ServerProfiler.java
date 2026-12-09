@@ -73,7 +73,7 @@ public final class ServerProfiler {
     }
 
     private static boolean inTick;
-    private static long newChunks, loadedChunks;
+    private static long newChunks, loadedChunks, worstTick, slowTicks;
 
     private static final class Stat {
         final String mod;
@@ -210,6 +210,9 @@ public final class ServerProfiler {
         depth = 0;
         newChunks = 0;
         loadedChunks = 0;
+        worstTick = 0;
+        slowTicks = 0;
+        MobAi.skipped = 0;
         for (WorldPart p : WorldPart.values()) {
             p.nanos = 0;
             p.open = 0;
@@ -238,7 +241,10 @@ public final class ServerProfiler {
     private static void onTickEnd(MinecraftServer server) {
         inTick = false;
         if (!active || tickStart == 0) return;
-        tickNanos += System.nanoTime() - tickStart;
+        long took = System.nanoTime() - tickStart;
+        tickNanos += took;
+        if (took > worstTick) worstTick = took;
+        if (took > 50_000_000L) slowTicks++;
         ticks++;
         if (ticks >= targetTicks) finish(server);
     }
@@ -263,6 +269,11 @@ public final class ServerProfiler {
         double secs = Math.max(1e-9, wall / 1e9);
         report.note(String.format(java.util.Locale.ROOT, "chunks: %d newly generated (%.1f/s), %d loaded from disk (%.1f/s)",
                 newChunks, newChunks / secs, loadedChunks, loadedChunks / secs));
+        report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
+        report.note(MobAi.enabled
+                ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
+                        MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
+                : "far-mob AI throttle: off");
 
         List<String> top = new ArrayList<>(report.lines(10));
         top.addAll(report.detailLines(5));
