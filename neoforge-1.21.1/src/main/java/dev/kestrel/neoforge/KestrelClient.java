@@ -46,6 +46,8 @@ final class KestrelClient {
     /** Runs on the game thread once loading has finished. */
     static void start() {
         if (instance != null) return;
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.RenderFrameEvent.Pre.class,
+                e -> dev.kestrel.neoforge.client.RenderFixes.newFrame());
         Path mods = FMLPaths.MODSDIR.get();
         Path cache = FMLPaths.GAMEDIR.get().resolve(".kestrel").resolve("nested");
         KestrelClient client = new KestrelClient(cache);

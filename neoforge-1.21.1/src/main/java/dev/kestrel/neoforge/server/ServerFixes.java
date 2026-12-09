@@ -21,6 +21,9 @@ public final class ServerFixes {
         StructureLayouts.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.ARS_SKY.get();
+            dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.GOGGLE_FOG.get();
+            dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.MAHOU_ENTITIES.get();
+            dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.MFFS_GLITCH.get();
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

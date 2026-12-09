@@ -7,7 +7,11 @@
     "jei.ListElementInfoMixin",
     "jei.ElementSearchMixin",
     "client.ArsSkyTextureMixin",
-    "client.ArsSkyBlockMixin"
+    "client.ArsSkyBlockMixin",
+    "client.ReliquifiedGoggleFogMixin",
+    "client.MahouEntityListMixin",
+    "client.MffsGlitchMixin",
+    "client.RenderTargetWriteMixin"
   ],
   "injectors": {
     "defaultRequire": 0

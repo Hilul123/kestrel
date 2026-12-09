@@ -17,6 +17,9 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue FAST_STRUCTURE_LAYOUTS;
     public static final ModConfigSpec.IntValue STRUCTURE_PIECE_CHECKS;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
+    public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
+    public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
+    public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -60,6 +63,12 @@ public final class KestrelConfig {
         ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",
                         "Kestrel only does that while a sky block is on screen. Looks the same, saves ~0.2 ms per frame.")
                 .define("arsSkyOnlyWhenVisible", true);
+        GOGGLE_FOG = b.comment("Reliquified Artifacts: check the night vision goggles once per tick, not on every fog event.")
+                .define("reliquifiedGoggleFogPerTick", true);
+        MAHOU_ENTITIES = b.comment("Mahou Tsukai: copy the entity list once per frame for its world renderers instead of four times.")
+                .define("mahouEntityListPerFrame", true);
+        MFFS_GLITCH = b.comment("MFFS: skip the full-screen projector glitch pass while nothing glitchy is on screen.")
+                .define("mffsGlitchOnlyWhenUsed", true);
         b.pop();
         SPEC = b.build();
     }
