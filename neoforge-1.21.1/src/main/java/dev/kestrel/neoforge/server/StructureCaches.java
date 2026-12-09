@@ -40,7 +40,7 @@ public final class StructureCaches {
     private StructureCaches() {}
 
     public static volatile boolean upgradeCache = true;
-    public static volatile boolean keepTemplates = true;
+    public static volatile boolean keepTemplates = false;
     public static volatile boolean heightCache = true;
 
     // Stats, reset when a profile starts.

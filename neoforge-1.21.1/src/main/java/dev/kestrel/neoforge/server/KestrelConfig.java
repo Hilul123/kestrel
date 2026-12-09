@@ -67,8 +67,9 @@ public final class KestrelConfig {
                         "on every load. Kestrel keeps the upgraded copy in .kestrel/cache/structures (safe to delete).")
                 .define("upgradeCache", true);
         KEEP_TEMPLATES = b.comment("Keep loaded structure templates for the session, like vanilla does, even if another mod",
-                        "(ModernFix) lets memory pressure drop them, which makes them load again and again.")
-                .define("keepTemplatesLoaded", true);
+                        "(ModernFix) lets memory pressure drop them, which makes them load again and again.",
+                        "Costs memory; only worth it if the profile shows many 'reloads avoided'.")
+                .define("keepTemplatesLoaded", false);
         HEIGHT_CACHE = b.comment("Remember terrain heights that structures ask for before the terrain exists (same answers, computed once).")
                 .define("terrainHeightCache", true);
         b.pop();

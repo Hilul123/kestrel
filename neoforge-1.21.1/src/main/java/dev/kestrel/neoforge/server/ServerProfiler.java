@@ -140,6 +140,9 @@ public final class ServerProfiler {
     private static long[] gcTotals() {
         long count = 0, millis = 0;
         for (var gc : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            // ZGC "... Cycles" and G1 "Concurrent GC" run beside the game: only count what stops it.
+            String n = gc.getName();
+            if (n.contains("Cycles") || n.contains("Concurrent")) continue;
             count += Math.max(0, gc.getCollectionCount());
             millis += Math.max(0, gc.getCollectionTime());
         }
@@ -409,7 +412,7 @@ public final class ServerProfiler {
         report.note(String.format(java.util.Locale.ROOT, "server thread waiting for unready chunks: %d waits, %.0f ms total, worst %.1f ms",
                 chunkWaits, chunkWaitNanos / 1e6, chunkWaitWorst / 1e6));
         long[] gcEnd = gcTotals();
-        report.note(String.format(java.util.Locale.ROOT, "garbage collection (whole game): %d runs, %d ms total",
+        report.note(String.format(java.util.Locale.ROOT, "garbage collection pauses (whole game): %d, %d ms total",
                 gcEnd[0] - gcCountStart, gcEnd[1] - gcMillisStart));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
         report.note(String.format(java.util.Locale.ROOT, "one-at-a-time threads busy: generation queue %.0f%%, light %.0f%% (100%% = bottleneck)",
