@@ -50,6 +50,8 @@ public final class ServerProfiler {
     private static final Map<EntityType<?>, Stat> entityTypes = new IdentityHashMap<>();
     private static final Map<String, Stat> blockEntityTypes = new HashMap<>();
     private static Map<EventListener, EventListener> undo;
+    private static dev.kestrel.core.profile.CallTree listenerTree;
+    private static Path listenerReport;
     private static CommandSourceStack requester;
     private static long ticks, targetTicks, tickNanos, tickStart, startNanos;
 
@@ -331,7 +333,8 @@ public final class ServerProfiler {
         gcMillisStart = gc[1];
         WorldgenProfiler.start(chunksOnly);
         StructureLayouts.resetStats();
-        undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
+        listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
+        undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -372,8 +375,13 @@ public final class ServerProfiler {
         active = false;
         inTick = false;
         long wall = System.nanoTime() - startNanos;
+        boolean listenersTimed = undo != null;
         BusTimer.unwrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, undo);
         undo = null;
+        listenerReport = listenersTimed && listenerTree != null ? dev.kestrel.neoforge.ListenerReports.write(listenerTree, wall / 1e9, "server") : null;
+        List<String> listenerLines = listenersTimed && listenerTree != null
+                ? dev.kestrel.neoforge.ListenerReports.topLines(listenerTree, wall / 1e9, 40) : List.of();
+        listenerTree = null;
         TickReport report = new TickReport(ticks, tickNanos, wall);
         blockEntityTypes.forEach((type, st) -> {
             report.add(Category.BLOCK_ENTITIES, st.mod, st.nanos);
@@ -429,6 +437,11 @@ public final class ServerProfiler {
                 all.add("");
                 all.addAll(worldgen);
             }
+            if (!listenerLines.isEmpty()) {
+                all.add("");
+                all.add("Event listeners on the server thread (full flamegraph in kestrel-reports/listeners-server-*.html):");
+                all.addAll(listenerLines);
+            }
         }
         Path file = write(all, lite ? "chunks-" : "tick-profile-");
         CommandSourceStack to = requester;
@@ -439,6 +452,9 @@ public final class ServerProfiler {
         }
         if (to != null && file != null)
             to.sendSuccess(() -> Component.literal("Full list: " + FMLPaths.GAMEDIR.get().relativize(file)), false);
+        Path listeners = listenerReport;
+        if (to != null && listeners != null)
+            to.sendSuccess(() -> Component.literal("Listener flamegraph: " + FMLPaths.GAMEDIR.get().relativize(listeners) + " (open in a browser)"), false);
     }
 
     private static Path write(List<String> lines, String prefix) {

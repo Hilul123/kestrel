@@ -1,5 +1,6 @@
 package dev.kestrel.neoforge;
 
+import dev.kestrel.core.profile.CallTree;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.LayeredDraw;
 import net.neoforged.bus.api.EventListener;
@@ -7,7 +8,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.gui.GuiLayerManager;
 import net.neoforged.neoforge.common.NeoForge;
 
-import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,9 @@ final class Profiler {
     private static long sessionEndNanos;
     private static long endsAtTick = -1;
     private static long ticks;
+    /** Per-listener call tree of the last (or running) session, for the flamegraph. Game thread. */
+    private static CallTree tree;
+    private static Path lastReport;
 
     static LongAdder meter(String modId) {
         return METERS.computeIfAbsent(modId, k -> new LongAdder());
@@ -65,13 +69,15 @@ final class Profiler {
         };
     }
 
-    private record TimedLayer(LayeredDraw.Layer inner, LongAdder meter) implements LayeredDraw.Layer {
+    private record TimedLayer(LayeredDraw.Layer inner, LongAdder meter, CallTree tree, String mod, String name) implements LayeredDraw.Layer {
         @Override
         public void render(net.minecraft.client.gui.GuiGraphics graphics, net.minecraft.client.DeltaTracker delta) {
             long start = System.nanoTime();
+            tree.enter("HUD layer", mod, name);
             try {
                 inner.render(graphics, delta);
             } finally {
+                tree.exit();
                 meter.add(System.nanoTime() - start);
             }
         }
@@ -80,12 +86,15 @@ final class Profiler {
     /** Starts measuring every mod for {@code seconds}. Game thread. */
     static void measureAll(int seconds) {
         if (!measuringAll()) {
-            Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), mod -> BusTimer.Meter.of(meter(mod)));
+            CallTree t = new CallTree("client thread");
+            Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), mod -> BusTimer.Meter.of(meter(mod)), t);
             if (back == null) {
                 KestrelMod.LOG.warn("Kestrel: the server profiler is running; try again when it has finished");
                 return;
             }
             undo = back;
+            tree = t;
+            lastReport = null;
             sessionStart = totals();
             sessionStartNanos = System.nanoTime();
             sessionEnd = null;
@@ -94,7 +103,7 @@ final class Profiler {
                 var named = layers.get(i);
                 if (named.layer().getClass().getName().startsWith("dev.kestrel.")) continue; // hot mods: already timed
                 layers.set(i, new GuiLayerManager.NamedLayer(named.name(),
-                        new TimedLayer(named.layer(), meter(named.name().getNamespace()))));
+                        new TimedLayer(named.layer(), meter(named.name().getNamespace()), t, named.name().getNamespace(), named.name().toString())));
             }
             KestrelMod.LOG.info("Kestrel: measuring {} listeners and the HUD for {} s", back.size(), seconds);
         }
@@ -121,6 +130,31 @@ final class Profiler {
         } finally {
             undo = Map.of();
         }
+        export();
+    }
+
+    static CallTree tree() {
+        return tree;
+    }
+
+    static Path lastReport() {
+        return lastReport;
+    }
+
+    /** Writes the flamegraph page and text files for the last (or running) session. Game thread. */
+    static Path export() {
+        if (tree == null) return null;
+        Path p = ListenerReports.write(tree, sessionNanos() / 1e9, "client");
+        if (p != null) {
+            lastReport = p;
+            KestrelMod.LOG.info("Kestrel: listener profile written to {}", p);
+        }
+        return p;
+    }
+
+    static long sessionNanos() {
+        if (sessionStart == null) return 0;
+        return (sessionEnd != null ? sessionEndNanos : System.nanoTime()) - sessionStartNanos;
     }
 
     static boolean hasSession() {
