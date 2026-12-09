@@ -17,7 +17,9 @@ import java.util.concurrent.CompletableFuture;
  * Vanilla runs every generation step one chunk at a time on a single queue, except terrain
  * noise and biomes, which it already hands to the worker pool. These steps only write into
  * their own chunk, so Kestrel hands them to the worker pool the same way: structure starts,
- * surface and carvers. Switchable with {@code /kestrel worldgen on|off}.
+ * surface and carvers. Features (trees, ores, structure blocks) also write into neighbouring
+ * chunks, so they run in parallel only when switched on, and only for chunks whose areas don't
+ * touch. Switchable with {@code /kestrel worldgen on|off} and {@code /kestrel worldgen features on|off}.
  */
 @Mixin(ChunkStatusTasks.class)
 public abstract class ParallelWorldgenMixin {
@@ -37,5 +39,12 @@ public abstract class ParallelWorldgenMixin {
     private static CompletableFuture<ChunkAccess> kestrel$carvers(WorldGenContext ctx, ChunkStep step,
             StaticCache2D<GenerationChunkHolder> cache, ChunkAccess chunk, Operation<CompletableFuture<ChunkAccess>> original) {
         return ParallelWorldgen.run(ParallelWorldgen.Step.CARVERS, () -> original.call(ctx, step, cache, chunk));
+    }
+
+    @WrapMethod(method = "generateFeatures")
+    private static CompletableFuture<ChunkAccess> kestrel$features(WorldGenContext ctx, ChunkStep step,
+            StaticCache2D<GenerationChunkHolder> cache, ChunkAccess chunk, Operation<CompletableFuture<ChunkAccess>> original) {
+        return ParallelWorldgen.runLocked(chunk.getPos(), Math.max(1, step.blockStateWriteRadius()),
+                () -> original.call(ctx, step, cache, chunk));
     }
 }

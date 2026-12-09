@@ -34,9 +34,13 @@ public final class ServerFixes {
                 .then(Commands.literal("worldgen")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal("Kestrel parallel world generation: "
-                                    + (ParallelWorldgen.enabled ? "on" + (ParallelWorldgen.structureStarts ? "" : " (without structure starts)") : "off")), false);
+                                    + (ParallelWorldgen.enabled ? "on" + (ParallelWorldgen.structureStarts ? "" : " (without structure starts)")
+                                    + ", features " + (ParallelWorldgen.features ? "on" : "off") : "off")), false);
                             return 1;
                         })
+                        .then(Commands.literal("features")
+                                .then(Commands.literal("on").executes(ctx -> setFeatures(ctx.getSource(), true)))
+                                .then(Commands.literal("off").executes(ctx -> setFeatures(ctx.getSource(), false))))
                         .then(Commands.literal("on").executes(ctx -> setWorldgen(ctx.getSource(), true)))
                         .then(Commands.literal("off").executes(ctx -> setWorldgen(ctx.getSource(), false)))));
     }
@@ -44,6 +48,13 @@ public final class ServerFixes {
     private static int setWorldgen(CommandSourceStack source, boolean on) {
         ParallelWorldgen.setEnabled(on);
         source.sendSuccess(() -> Component.literal("Kestrel parallel world generation " + (on ? "on" : "off")), true);
+        return 1;
+    }
+
+    private static int setFeatures(CommandSourceStack source, boolean on) {
+        ParallelWorldgen.setFeatures(on);
+        source.sendSuccess(() -> Component.literal("Kestrel parallel features " + (on ? "on (experimental)" : "off")
+                + (ParallelWorldgen.enabled ? "" : "; note: /kestrel worldgen is off, so this has no effect")), true);
         return 1;
     }
 

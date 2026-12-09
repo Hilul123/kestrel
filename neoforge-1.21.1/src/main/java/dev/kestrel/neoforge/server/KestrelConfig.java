@@ -11,6 +11,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.IntValue AI_DISTANCE;
     public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
     public static final ModConfigSpec.BooleanValue PARALLEL_STRUCTURE_STARTS;
+    public static final ModConfigSpec.BooleanValue PARALLEL_FEATURES;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -29,6 +30,10 @@ public final class KestrelConfig {
                 .define("parallelSteps", true);
         PARALLEL_STRUCTURE_STARTS = b.comment("Include structure starts (structure layout). Turn off if a structure mod misbehaves.")
                 .define("parallelStructureStarts", true);
+        PARALLEL_FEATURES = b.comment("EXPERIMENTAL: also run features (trees, ores, structure blocks) in parallel, for chunks",
+                        "whose 3x3 areas don't touch. Faster, but a mod whose features aren't thread-safe could misbehave.",
+                        "Toggle in game: /kestrel worldgen features on|off")
+                .define("parallelFeatures", false);
         b.pop();
         SPEC = b.build();
     }

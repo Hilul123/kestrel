@@ -306,7 +306,7 @@ public final class ServerProfiler {
                 "chunk sending: %.1f chunks/s sent; per player on average %.1f ready but not yet sent, client asks for %.1f per tick, %.1f batches awaiting client reply",
                 chunksSent / secs, (double) waitingSum / sendSamples, desiredSum / sendSamples, (double) batchesSum / sendSamples));
         report.note(String.format(java.util.Locale.ROOT, "lag spikes: %d ticks over 50 ms, worst %.1f ms", slowTicks, worstTick / 1e6));
-        report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on" : "off"));
+        report.note("parallel world generation: " + (ParallelWorldgen.enabled ? "on, features " + (ParallelWorldgen.features ? "on" : "off") : "off"));
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
