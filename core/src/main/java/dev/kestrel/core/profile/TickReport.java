@@ -24,7 +24,11 @@ public final class TickReport {
 
     public record Row(String mod, Map<Category, Double> msPerTick, double totalMsPerTick, double percentOfTick) {}
 
+    /** One entity or block entity type: time per tick, how many ticked per tick, time for each one. */
+    public record Detail(String type, double msPerTick, double countPerTick, double microsEach) {}
+
     private final Map<String, EnumMap<Category, Long>> nanos = new HashMap<>();
+    private final Map<String, long[]> details = new HashMap<>();
     private final long ticks;
     private final long tickNanos;
     private final long wallNanos;
@@ -44,6 +48,38 @@ public final class TickReport {
         if (nanos <= 0) return this;
         this.nanos.computeIfAbsent(mod, k -> new EnumMap<>(Category.class)).merge(category, nanos, Long::sum);
         return this;
+    }
+
+    /** Adds time for one type (e.g. {@code entity minecraft:zombie}) and how many times it ticked. */
+    public TickReport detail(String type, long nanos, long calls) {
+        if (nanos <= 0 || calls <= 0) return this;
+        long[] v = details.computeIfAbsent(type, k -> new long[2]);
+        v[0] += nanos;
+        v[1] += calls;
+        return this;
+    }
+
+    /** Highest time first. */
+    public List<Detail> details() {
+        List<Detail> out = new ArrayList<>();
+        details.forEach((type, v) -> out.add(new Detail(type, v[0] / 1e6 / ticks, (double) v[1] / ticks, v[0] / 1e3 / v[1])));
+        out.sort((a, b) -> Double.compare(b.msPerTick(), a.msPerTick()));
+        return out;
+    }
+
+    /** Plain-text list of the costliest types, {@code limit} at most (0 = all). */
+    public List<String> detailLines(int limit) {
+        List<String> out = new ArrayList<>();
+        List<Detail> all = details();
+        if (all.isEmpty()) return out;
+        out.add("Costliest types (own time only; 'count' = how many ticked per server tick):");
+        int n = limit <= 0 ? all.size() : Math.min(limit, all.size());
+        for (int i = 0; i < n; i++) {
+            Detail d = all.get(i);
+            out.add(String.format(Locale.ROOT, "%2d. %-44s %6.2f ms  count %7.1f  %7.1f us each", i + 1, d.type(),
+                    d.msPerTick(), d.countPerTick(), d.microsEach()));
+        }
+        return out;
     }
 
     public double msPerTick() {

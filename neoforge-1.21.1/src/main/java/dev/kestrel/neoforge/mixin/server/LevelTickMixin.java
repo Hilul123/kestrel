@@ -23,11 +23,11 @@ public abstract class LevelTickMixin {
             original.call(ticker);
             return;
         }
-        long start = System.nanoTime();
+        ServerProfiler.blockEntityStart();
         try {
             original.call(ticker);
         } finally {
-            ServerProfiler.blockEntity(ticker.getType(), System.nanoTime() - start);
+            ServerProfiler.blockEntityEnd(ticker.getType());
         }
     }
 

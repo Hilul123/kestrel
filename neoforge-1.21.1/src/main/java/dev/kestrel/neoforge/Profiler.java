@@ -80,7 +80,7 @@ final class Profiler {
     /** Starts measuring every mod for {@code seconds}. Game thread. */
     static void measureAll(int seconds) {
         if (!measuringAll()) {
-            Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), Profiler::meter);
+            Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), mod -> BusTimer.Meter.of(meter(mod)));
             if (back == null) {
                 KestrelMod.LOG.warn("Kestrel: the server profiler is running; try again when it has finished");
                 return;

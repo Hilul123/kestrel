@@ -23,6 +23,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,16 +42,30 @@ public final class ServerProfiler {
 
     private static volatile boolean active;
     private static Thread serverThread;
-    private static final Map<String, LongAdder> blockEntities = new ConcurrentHashMap<>();
-    private static final Map<String, LongAdder> entities = new ConcurrentHashMap<>();
     private static final Map<String, LongAdder> events = new ConcurrentHashMap<>();
-    private static final Map<EntityType<?>, String> entityMods = new IdentityHashMap<>();
+    private static final Map<EntityType<?>, Stat> entityTypes = new IdentityHashMap<>();
+    private static final Map<String, Stat> blockEntityTypes = new HashMap<>();
     private static Map<EventListener, EventListener> undo;
     private static CommandSourceStack requester;
     private static long ticks, targetTicks, tickNanos, tickStart, startNanos;
-    /** Entity tick nesting (passengers): start times by depth. */
-    private static final long[] entityStarts = new long[64];
-    private static int entityDepth;
+
+    /**
+     * Open timings (machine, entity or listener), innermost last. Each piece of time is counted
+     * once: a mod listener that runs inside a zombie's tick counts for the mod, not the zombie.
+     */
+    private static final int MAX_DEPTH = 128;
+    private static final long[] frameStart = new long[MAX_DEPTH];
+    private static final long[] frameChildren = new long[MAX_DEPTH];
+    private static int depth;
+
+    private static final class Stat {
+        final String mod;
+        long nanos, calls;
+
+        Stat(String mod) {
+            this.mod = mod;
+        }
+    }
 
     public static void register(IEventBus gameBus) {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
@@ -65,24 +81,64 @@ public final class ServerProfiler {
         return active && Thread.currentThread() == serverThread;
     }
 
-    public static void blockEntity(String type, long nanos) {
-        int colon = type.indexOf(':');
-        String mod = colon > 0 ? type.substring(0, colon) : "minecraft";
-        blockEntities.computeIfAbsent(mod, k -> new LongAdder()).add(nanos);
+    private static void push() {
+        if (depth < MAX_DEPTH) {
+            frameStart[depth] = System.nanoTime();
+            frameChildren[depth] = 0;
+        }
+        depth++;
+    }
+
+    /** Closes the innermost timing; returns its own time without nested timings, or -1. */
+    private static long pop() {
+        if (depth == 0) return -1;
+        depth--;
+        if (depth >= MAX_DEPTH) return -1;
+        long total = System.nanoTime() - frameStart[depth];
+        if (depth > 0 && depth - 1 < MAX_DEPTH) frameChildren[depth - 1] += total;
+        return Math.max(0, total - frameChildren[depth]);
+    }
+
+    public static void blockEntityStart() {
+        push();
+    }
+
+    public static void blockEntityEnd(String type) {
+        long own = pop();
+        if (own < 0) return;
+        Stat stat = blockEntityTypes.computeIfAbsent(type, t -> {
+            int colon = t.indexOf(':');
+            return new Stat(colon > 0 ? t.substring(0, colon) : "minecraft");
+        });
+        stat.nanos += own;
+        stat.calls++;
     }
 
     public static void entityStart() {
-        if (entityDepth < entityStarts.length) entityStarts[entityDepth] = System.nanoTime();
-        entityDepth++;
+        push();
     }
 
     public static void entityEnd(EntityType<?> type) {
-        if (entityDepth == 0) return;
-        entityDepth--;
-        if (entityDepth >= entityStarts.length) return;
-        long nanos = System.nanoTime() - entityStarts[entityDepth];
-        String mod = entityMods.computeIfAbsent(type, t -> EntityType.getKey(t).getNamespace());
-        entities.computeIfAbsent(mod, k -> new LongAdder()).add(nanos);
+        long own = pop();
+        if (own < 0) return;
+        Stat stat = entityTypes.computeIfAbsent(type, t -> new Stat(EntityType.getKey(t).getNamespace()));
+        stat.nanos += own;
+        stat.calls++;
+    }
+
+    private static BusTimer.Meter eventMeter(String mod) {
+        LongAdder adder = events.computeIfAbsent(mod, k -> new LongAdder());
+        return new BusTimer.Meter() {
+            public long start() {
+                push();
+                return 0;
+            }
+
+            public void stop(long started) {
+                long own = pop();
+                if (own > 0) adder.add(own);
+            }
+        };
     }
 
     private static void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -110,12 +166,11 @@ public final class ServerProfiler {
         }
         MinecraftServer server = source.getServer();
         serverThread = server.getRunningThread();
-        blockEntities.clear();
-        entities.clear();
         events.clear();
-        entityDepth = 0;
-        undo = BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread,
-                mod -> events.computeIfAbsent(mod, k -> new LongAdder()));
+        entityTypes.clear();
+        blockEntityTypes.clear();
+        depth = 0;
+        undo = BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -131,7 +186,7 @@ public final class ServerProfiler {
     private static void onTickStart() {
         if (!active) return;
         tickStart = System.nanoTime();
-        entityDepth = 0;
+        depth = 0;
     }
 
     private static void onTickEnd(MinecraftServer server) {
@@ -147,12 +202,22 @@ public final class ServerProfiler {
         BusTimer.unwrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, undo);
         undo = null;
         TickReport report = new TickReport(ticks, tickNanos, wall);
-        blockEntities.forEach((mod, n) -> report.add(Category.BLOCK_ENTITIES, mod, n.sum()));
-        entities.forEach((mod, n) -> report.add(Category.ENTITIES, mod, n.sum()));
+        blockEntityTypes.forEach((type, st) -> {
+            report.add(Category.BLOCK_ENTITIES, st.mod, st.nanos);
+            report.detail("machine " + type, st.nanos, st.calls);
+        });
+        entityTypes.forEach((type, st) -> {
+            report.add(Category.ENTITIES, st.mod, st.nanos);
+            report.detail("entity " + EntityType.getKey(type), st.nanos, st.calls);
+        });
         events.forEach((mod, n) -> report.add(Category.EVENTS, mod, n.sum()));
 
-        List<String> top = report.lines(10);
-        Path file = write(report.lines(0));
+        List<String> top = new ArrayList<>(report.lines(10));
+        top.addAll(report.detailLines(5));
+        List<String> all = new ArrayList<>(report.lines(0));
+        all.add("");
+        all.addAll(report.detailLines(60));
+        Path file = write(all);
         CommandSourceStack to = requester;
         requester = null;
         for (String line : top) {

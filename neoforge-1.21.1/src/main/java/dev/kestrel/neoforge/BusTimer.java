@@ -22,8 +22,28 @@ public final class BusTimer {
 
     private static boolean busy;
 
+    /** Times one listener call: {@code start} before it, {@code stop} with its result after it. */
+    public interface Meter {
+        long start();
+
+        void stop(long started);
+
+        /** Plain inclusive timing into an adder. */
+        static Meter of(LongAdder adder) {
+            return new Meter() {
+                public long start() {
+                    return System.nanoTime();
+                }
+
+                public void stop(long started) {
+                    adder.add(System.nanoTime() - started);
+                }
+            };
+        }
+    }
+
     /** Wraps the listeners; returns what {@link #unwrap} needs, or null if another session is running. Bus thread only. */
-    public static synchronized Map<EventListener, EventListener> wrap(IEventBus bus, Thread thread, Function<String, LongAdder> meters) {
+    public static synchronized Map<EventListener, EventListener> wrap(IEventBus bus, Thread thread, Function<String, Meter> meters) {
         if (busy) return null;
         Map<String, String> moduleToMod = moduleToMod();
         Map<EventListener, EventListener> swaps = ListenerGuard.replace(bus, (owner, l) -> {
@@ -32,17 +52,17 @@ public final class BusTimer {
             if (c.getClassLoader() instanceof HotModClassLoader) return null;
             String id = modOf(c, moduleToMod);
             if (id == null || id.equals(KestrelCommon.MODID)) return null;
-            LongAdder meter = meters.apply(id);
+            Meter meter = meters.apply(id);
             return WrappingListener.wrap(l, (inner, event) -> {
                 if (Thread.currentThread() != thread) {
                     inner.invoke(event);
                     return;
                 }
-                long start = System.nanoTime();
+                long start = meter.start();
                 try {
                     inner.invoke(event);
                 } finally {
-                    meter.add(System.nanoTime() - start);
+                    meter.stop(start);
                 }
             });
         });
