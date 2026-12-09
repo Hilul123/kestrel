@@ -248,6 +248,7 @@ public final class ServerProfiler {
             p.nanos = 0;
             p.open = 0;
         }
+        WorldgenProfiler.start();
         undo = BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
         ticks = 0;
         tickNanos = 0;
@@ -315,6 +316,11 @@ public final class ServerProfiler {
         List<String> all = new ArrayList<>(report.lines(0));
         all.add("");
         all.addAll(report.detailLines(60));
+        var worldgen = WorldgenProfiler.stop(newChunks).lines(30);
+        if (!worldgen.isEmpty()) {
+            all.add("");
+            all.addAll(worldgen);
+        }
         Path file = write(all);
         CommandSourceStack to = requester;
         requester = null;

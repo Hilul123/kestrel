@@ -14,6 +14,10 @@
     "server.LevelTickMixin",
     "server.ChunkCacheMixin",
     "server.MobAiMixin",
-    "server.PlayerChunkSenderAccessor"
+    "server.PlayerChunkSenderAccessor",
+    "server.WorldgenFeatureMixin",
+    "server.WorldgenStructureMixin",
+    "server.WorldgenStructureStartMixin",
+    "server.WorldgenStepMixin"
   ]
 }
