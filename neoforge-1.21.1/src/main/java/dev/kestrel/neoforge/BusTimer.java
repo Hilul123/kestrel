@@ -75,7 +75,7 @@ public final class BusTimer {
                     return;
                 }
                 long start = meter.start();
-                if (tree != null) tree.enter(EVENT_NAMES.get(event.getClass()), id, label);
+                if (tree != null) tree.enter(eventName(event), id, label);
                 try {
                     inner.invoke(event);
                 } finally {
@@ -88,6 +88,18 @@ public final class BusTimer {
         Map<EventListener, EventListener> back = new IdentityHashMap<>();
         swaps.forEach((original, timed) -> back.put(timed, original));
         return back;
+    }
+
+    /** Optional finer event names (the client adds the render stage); null means the class name only. */
+    public static volatile Function<net.neoforged.bus.api.Event, String> detailedName;
+
+    static String eventName(net.neoforged.bus.api.Event event) {
+        Function<net.neoforged.bus.api.Event, String> d = detailedName;
+        if (d != null) {
+            String n = d.apply(event);
+            if (n != null) return n;
+        }
+        return EVENT_NAMES.get(event.getClass());
     }
 
     /** "RenderGuiLayerEvent.Post" for net.neoforged...RenderGuiLayerEvent$Post. */

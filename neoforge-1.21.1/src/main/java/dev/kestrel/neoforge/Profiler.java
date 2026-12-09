@@ -87,6 +87,7 @@ final class Profiler {
     static void measureAll(int seconds) {
         if (!measuringAll()) {
             CallTree t = new CallTree("client thread");
+            BusTimer.detailedName = Profiler::stageName;
             Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), mod -> BusTimer.Meter.of(meter(mod)), t);
             if (back == null) {
                 KestrelMod.LOG.warn("Kestrel: the server profiler is running; try again when it has finished");
@@ -131,6 +132,17 @@ final class Profiler {
             undo = Map.of();
         }
         export();
+    }
+
+    private static final Map<Object, String> STAGE_NAMES = new java.util.IdentityHashMap<>();
+
+    /** Level rendering fires once per stage (about 11 times a frame): show which stage. */
+    private static String stageName(net.neoforged.bus.api.Event event) {
+        if (!(event instanceof net.neoforged.neoforge.client.event.RenderLevelStageEvent e)) return null;
+        return STAGE_NAMES.computeIfAbsent(e.getStage(), st -> {
+            String n = String.valueOf(st);
+            return "RenderLevelStageEvent[" + n.substring(n.indexOf(':') + 1) + "]";
+        });
     }
 
     static CallTree tree() {
