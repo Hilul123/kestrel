@@ -378,7 +378,9 @@ public final class ServerProfiler {
         boolean listenersTimed = undo != null;
         BusTimer.unwrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, undo);
         undo = null;
-        listenerReport = listenersTimed && listenerTree != null ? dev.kestrel.neoforge.ListenerReports.write(listenerTree, wall / 1e9, "server") : null;
+        Path runDir = newRunDir(lite ? "chunks" : "server profile");
+        listenerReport = runDir != null && listenersTimed && listenerTree != null
+                ? dev.kestrel.neoforge.ListenerReports.write(runDir, listenerTree, wall / 1e9, "server") : null;
         List<String> listenerLines = listenersTimed && listenerTree != null
                 ? dev.kestrel.neoforge.ListenerReports.topLines(listenerTree, wall / 1e9, 40) : List.of();
         listenerTree = null;
@@ -439,11 +441,11 @@ public final class ServerProfiler {
             }
             if (!listenerLines.isEmpty()) {
                 all.add("");
-                all.add("Event listeners on the server thread (full flamegraph in kestrel-reports/listeners-server-*.html):");
+                all.add("Event listeners on the server thread (full flamegraph: listeners.html in this folder):");
                 all.addAll(listenerLines);
             }
         }
-        Path file = write(all, lite ? "chunks-" : "tick-profile-");
+        Path file = write(runDir, all, lite ? "chunks.txt" : "profile.txt");
         CommandSourceStack to = requester;
         requester = null;
         for (String line : top) {
@@ -451,18 +453,27 @@ public final class ServerProfiler {
             if (to != null) to.sendSuccess(() -> Component.literal(line), false);
         }
         if (to != null && file != null)
-            to.sendSuccess(() -> Component.literal("Full list: " + FMLPaths.GAMEDIR.get().relativize(file)), false);
+            to.sendSuccess(() -> Component.literal("Full report: " + FMLPaths.GAMEDIR.get().relativize(file) + " (all runs: kestrel-reports/index.html)"), false);
         Path listeners = listenerReport;
         if (to != null && listeners != null)
             to.sendSuccess(() -> Component.literal("Listener flamegraph: " + FMLPaths.GAMEDIR.get().relativize(listeners) + " (open in a browser)"), false);
     }
 
-    private static Path write(List<String> lines, String prefix) {
+    private static Path newRunDir(String type) {
         try {
-            Path dir = FMLPaths.GAMEDIR.get().resolve("kestrel-reports");
-            Files.createDirectories(dir);
-            Path file = dir.resolve(prefix + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".txt");
+            return dev.kestrel.neoforge.ReportDirs.newRun(type);
+        } catch (IOException e) {
+            KestrelCommon.LOG.warn("Kestrel: couldn't create the report folder", e);
+            return null;
+        }
+    }
+
+    private static Path write(Path dir, List<String> lines, String name) {
+        if (dir == null) return null;
+        try {
+            Path file = dir.resolve(name);
             Files.write(file, lines);
+            dev.kestrel.neoforge.ReportDirs.writeIndex();
             return file;
         } catch (IOException e) {
             KestrelCommon.LOG.warn("Kestrel: couldn't write the profile report", e);

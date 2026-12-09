@@ -39,6 +39,8 @@ final class Profiler {
     /** Per-listener call tree of the last (or running) session, for the flamegraph. Game thread. */
     private static CallTree tree;
     private static Path lastReport;
+    /** This session's report folder, created on the first export and reused after that. */
+    private static Path runDir;
 
     static LongAdder meter(String modId) {
         return METERS.computeIfAbsent(modId, k -> new LongAdder());
@@ -96,6 +98,7 @@ final class Profiler {
             undo = back;
             tree = t;
             lastReport = null;
+            runDir = null;
             sessionStart = totals();
             sessionStartNanos = System.nanoTime();
             sessionEnd = null;
@@ -156,7 +159,15 @@ final class Profiler {
     /** Writes the flamegraph page and text files for the last (or running) session. Game thread. */
     static Path export() {
         if (tree == null) return null;
-        Path p = ListenerReports.write(tree, sessionNanos() / 1e9, "client");
+        if (runDir == null) {
+            try {
+                runDir = ReportDirs.newRun("client listeners");
+            } catch (java.io.IOException e) {
+                KestrelMod.LOG.warn("Kestrel: couldn't create the report folder", e);
+                return null;
+            }
+        }
+        Path p = ListenerReports.write(runDir, tree, sessionNanos() / 1e9, "client");
         if (p != null) {
             lastReport = p;
             KestrelMod.LOG.info("Kestrel: listener profile written to {}", p);
