@@ -1,7 +1,6 @@
 package dev.kestrel.neoforge;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.logging.LogUtils;
 import net.minecraft.client.KeyMapping;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -14,13 +13,13 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
 import org.slf4j.Logger;
 
 /**
- * Kestrel's in-game half. Loaded at startup like any other mod; once the game has finished
+ * Kestrel's client half (the common half is {@link KestrelCommon}). Loaded at startup like any other mod; once the game has finished
  * loading it starts watching the mods folder and hot-loads new mods.
  */
 @Mod(value = KestrelMod.MODID, dist = Dist.CLIENT)
 public final class KestrelMod {
-    public static final String MODID = "kestrel";
-    static final Logger LOG = LogUtils.getLogger();
+    public static final String MODID = KestrelCommon.MODID;
+    static final Logger LOG = KestrelCommon.LOG;
     /** Unbound by default; the screen is also reachable from the Mods list's Config button. */
     static final KeyMapping OPEN_SCREEN = new KeyMapping("key.kestrel.open", InputConstants.UNKNOWN.getValue(), "key.categories.kestrel");
 

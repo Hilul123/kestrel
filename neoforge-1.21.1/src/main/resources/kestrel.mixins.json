@@ -7,5 +7,10 @@
     "jei.ListElementInfoMixin",
     "jei.ElementSearchMixin"
   ],
-  "injectors": { "defaultRequire": 0 }
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "mixins": [
+    "server.LevelTickMixin"
+  ]
 }

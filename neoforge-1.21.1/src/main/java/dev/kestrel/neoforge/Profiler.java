@@ -1,6 +1,5 @@
 package dev.kestrel.neoforge;
 
-import dev.kestrel.core.load.HotModClassLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.LayeredDraw;
 import net.neoforged.bus.api.EventListener;
@@ -81,21 +80,15 @@ final class Profiler {
     /** Starts measuring every mod for {@code seconds}. Game thread. */
     static void measureAll(int seconds) {
         if (!measuringAll()) {
+            Map<EventListener, EventListener> back = BusTimer.wrap(NeoForge.EVENT_BUS, Thread.currentThread(), Profiler::meter);
+            if (back == null) {
+                KestrelMod.LOG.warn("Kestrel: the server profiler is running; try again when it has finished");
+                return;
+            }
+            undo = back;
             sessionStart = totals();
             sessionStartNanos = System.nanoTime();
             sessionEnd = null;
-            Map<String, String> moduleToMod = moduleToMod();
-            Map<EventListener, EventListener> swaps = ListenerGuard.replace(NeoForge.EVENT_BUS, (owner, l) -> {
-                if (ListenerGuard.isGuard(l)) return null;
-                Class<?> c = ownerClass(owner);
-                if (c.getClassLoader() instanceof HotModClassLoader) return null;
-                String id = modOf(c, moduleToMod);
-                if (id == null || id.equals(KestrelMod.MODID)) return null;
-                return WrappingListener.wrap(l, timed(meter(id)));
-            });
-            Map<EventListener, EventListener> back = new java.util.IdentityHashMap<>();
-            swaps.forEach((original, timed) -> back.put(timed, original));
-            undo = back;
             List<GuiLayerManager.NamedLayer> layers = NeoForgeBridge.guiLayers(Minecraft.getInstance());
             for (int i = 0; i < layers.size(); i++) {
                 var named = layers.get(i);
@@ -103,7 +96,7 @@ final class Profiler {
                 layers.set(i, new GuiLayerManager.NamedLayer(named.name(),
                         new TimedLayer(named.layer(), meter(named.name().getNamespace()))));
             }
-            KestrelMod.LOG.info("Kestrel: measuring {} listeners and the HUD for {} s", swaps.size(), seconds);
+            KestrelMod.LOG.info("Kestrel: measuring {} listeners and the HUD for {} s", back.size(), seconds);
         }
         endsAtTick = ticks + seconds * 20L;
     }
@@ -120,7 +113,7 @@ final class Profiler {
         sessionEnd = totals();
         sessionEndNanos = System.nanoTime();
         try {
-            ListenerGuard.swap(NeoForge.EVENT_BUS, undo);
+            BusTimer.unwrap(NeoForge.EVENT_BUS, undo);
             List<GuiLayerManager.NamedLayer> layers = NeoForgeBridge.guiLayers(Minecraft.getInstance());
             for (int i = 0; i < layers.size(); i++)
                 if (layers.get(i).layer() instanceof TimedLayer t)
@@ -159,29 +152,6 @@ final class Profiler {
         return ModList.get().getModContainerById(modId).map(c -> c.getModInfo().getDisplayName()).orElse(modId);
     }
 
-    private static Class<?> ownerClass(Object owner) {
-        if (owner instanceof Class<?> c) return c;
-        if (owner instanceof Method m) return m.getDeclaringClass();
-        return owner.getClass();
-    }
 
-    private static String modOf(Class<?> c, Map<String, String> moduleToMod) {
-        Module module = c.getModule();
-        if (!module.isNamed()) return null;
-        return moduleToMod.getOrDefault(module.getName(), module.getName());
-    }
 
-    /** Module name of each mod file to its first mod id. */
-    private static Map<String, String> moduleToMod() {
-        Map<String, String> out = new HashMap<>();
-        for (var file : ModList.get().getModFiles()) {
-            try {
-                if (file.getMods().isEmpty()) continue;
-                out.put(file.getFile().getSecureJar().name(), file.getMods().get(0).getModId());
-            } catch (RuntimeException ignored) {
-                // a mod file without a jar; its listeners show under the module name
-            }
-        }
-        return out;
-    }
 }
