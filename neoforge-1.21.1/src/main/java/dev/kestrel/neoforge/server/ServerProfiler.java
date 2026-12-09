@@ -104,10 +104,18 @@ public final class ServerProfiler {
         });
     }
 
-    /** Hot path guard for the mixins: true only during a session, on the server thread. */
+    /** True during a session (full or chunks-only), on the server thread: counting only. */
     public static boolean active() {
         return active && Thread.currentThread() == serverThread;
     }
+
+    /** Hot path guard for the timing mixins: full profile only, on the server thread. */
+    public static boolean timing() {
+        return active && !lite && Thread.currentThread() == serverThread;
+    }
+
+    /** {@code /kestrel chunks}: no timing hooks, only counts, so it doesn't slow anything down. */
+    private static boolean lite;
 
     private static void push() {
         if (depth < MAX_DEPTH) {
@@ -240,23 +248,30 @@ public final class ServerProfiler {
         dispatcher.register(Commands.literal("kestrel")
                 .requires(s -> s.hasPermission(2))
                 .then(Commands.literal("profile")
-                        .executes(ctx -> start(ctx.getSource(), 30))
+                        .executes(ctx -> start(ctx.getSource(), 30, false))
                         .then(Commands.argument("seconds", IntegerArgumentType.integer(5, 600))
-                                .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "seconds"))))
-                        .then(Commands.literal("stop").executes(ctx -> {
-                            if (!active) {
-                                ctx.getSource().sendFailure(Component.literal("Kestrel: no profile is running."));
-                                return 0;
-                            }
-                            requester = ctx.getSource();
-                            finish(ctx.getSource().getServer());
-                            return 1;
-                        }))));
+                                .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "seconds"), false)))
+                        .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource()))))
+                .then(Commands.literal("chunks")
+                        .executes(ctx -> start(ctx.getSource(), 60, true))
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(5, 600))
+                                .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "seconds"), true)))
+                        .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource())))));
     }
 
-    private static int start(CommandSourceStack source, int seconds) {
+    private static int stop(CommandSourceStack source) {
+        if (!active) {
+            source.sendFailure(Component.literal("Kestrel: no measurement is running."));
+            return 0;
+        }
+        requester = source;
+        finish(source.getServer());
+        return 1;
+    }
+
+    private static int start(CommandSourceStack source, int seconds, boolean chunksOnly) {
         if (active) {
-            source.sendFailure(Component.literal("Kestrel: a profile is already running; use /kestrel profile stop."));
+            source.sendFailure(Component.literal("Kestrel: a measurement is already running; use /kestrel profile stop."));
             return 0;
         }
         MinecraftServer server = source.getServer();
@@ -278,8 +293,9 @@ public final class ServerProfiler {
             p.nanos = 0;
             p.open = 0;
         }
-        WorldgenProfiler.start();
-        undo = BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
+        lite = chunksOnly;
+        WorldgenProfiler.start(chunksOnly);
+        undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -287,8 +303,11 @@ public final class ServerProfiler {
         startNanos = System.nanoTime();
         requester = source;
         active = true;
-        source.sendSuccess(() -> Component.literal("Kestrel: profiling the server for " + seconds + " s"
-                + (undo == null ? " (event listeners not included: the client profiler is running)" : "") + "..."), true);
+        if (chunksOnly)
+            source.sendSuccess(() -> Component.literal("Kestrel: measuring chunk loading for " + seconds + " s (no timing hooks)..."), true);
+        else
+            source.sendSuccess(() -> Component.literal("Kestrel: profiling the server for " + seconds + " s"
+                    + (undo == null ? " (event listeners not included: the client profiler is running)" : "") + "..."), true);
         return 1;
     }
 
@@ -350,32 +369,40 @@ public final class ServerProfiler {
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
                 : "far-mob AI throttle: off");
 
-        List<String> top = new ArrayList<>(report.lines(10));
-        top.addAll(report.detailLines(5));
-        List<String> all = new ArrayList<>(report.lines(0));
-        all.add("");
-        all.addAll(report.detailLines(60));
+        List<String> top, all;
         var worldgen = WorldgenProfiler.stop(newChunks).lines(30);
-        if (!worldgen.isEmpty()) {
+        if (lite) {
+            all = new ArrayList<>();
+            all.add("Chunk measurement (no timing hooks): " + report.lines(0).get(0));
+            report.notes().forEach(n -> all.add("    " + n));
+            top = all;
+        } else {
+            top = new ArrayList<>(report.lines(10));
+            top.addAll(report.detailLines(5));
+            all = new ArrayList<>(report.lines(0));
             all.add("");
-            all.addAll(worldgen);
+            all.addAll(report.detailLines(60));
+            if (!worldgen.isEmpty()) {
+                all.add("");
+                all.addAll(worldgen);
+            }
         }
-        Path file = write(all);
+        Path file = write(all, lite ? "chunks-" : "tick-profile-");
         CommandSourceStack to = requester;
         requester = null;
         for (String line : top) {
-            KestrelCommon.LOG.info("Kestrel profile: {}", line);
+            KestrelCommon.LOG.info("Kestrel {}: {}", lite ? "chunks" : "profile", line);
             if (to != null) to.sendSuccess(() -> Component.literal(line), false);
         }
         if (to != null && file != null)
             to.sendSuccess(() -> Component.literal("Full list: " + FMLPaths.GAMEDIR.get().relativize(file)), false);
     }
 
-    private static Path write(List<String> lines) {
+    private static Path write(List<String> lines, String prefix) {
         try {
             Path dir = FMLPaths.GAMEDIR.get().resolve("kestrel-reports");
             Files.createDirectories(dir);
-            Path file = dir.resolve("tick-profile-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".txt");
+            Path file = dir.resolve(prefix + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".txt");
             Files.write(file, lines);
             return file;
         } catch (IOException e) {

@@ -24,6 +24,6 @@ public abstract class WorldgenStructureStartMixin {
     @Inject(method = "placeInChunk", at = @At("RETURN"), require = 0)
     private void kestrel$end(CallbackInfo ci) {
         if (WorldgenProfiler.active())
-            WorldgenProfiler.end(Kind.STRUCTURE_PLACE, WorldgenProfiler.structureKey(getStructure()));
+            WorldgenProfiler.end(Kind.STRUCTURE_PLACE, ((WorldgenProfiler.Named) getStructure()).kestrel$name());
     }
 }

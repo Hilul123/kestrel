@@ -64,6 +64,10 @@ public final class TickReport {
         return this;
     }
 
+    public List<String> notes() {
+        return List.copyOf(notes);
+    }
+
     /** Adds time for one type (e.g. {@code entity minecraft:zombie}) and how many times it ticked. */
     public TickReport detail(String type, long nanos, long calls) {
         if (nanos <= 0 || calls <= 0) return this;

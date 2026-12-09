@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class WorldgenQueueMixin {
     @Inject(method = "applyStep", at = @At("HEAD"), require = 0)
     private void kestrel$start(CallbackInfoReturnable<?> cir) {
-        if (WorldgenProfiler.active()) WorldgenProfiler.queueStart();
+        if (WorldgenProfiler.busyActive()) WorldgenProfiler.queueStart();
     }
 
     @Inject(method = "applyStep", at = @At("RETURN"), require = 0)
     private void kestrel$end(CallbackInfoReturnable<?> cir) {
-        if (WorldgenProfiler.active()) WorldgenProfiler.queueEnd();
+        if (WorldgenProfiler.busyActive()) WorldgenProfiler.queueEnd();
     }
 }

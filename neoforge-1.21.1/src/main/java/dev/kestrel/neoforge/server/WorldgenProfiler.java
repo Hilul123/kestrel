@@ -12,6 +12,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
@@ -24,8 +25,17 @@ public final class WorldgenProfiler {
     private WorldgenProfiler() {}
 
     private static volatile boolean active;
-    private static final Map<String, LongAdder[]> stats = new ConcurrentHashMap<>();
-    private static final Map<Object, String> keys = new ConcurrentHashMap<>();
+    /** Per kind: key -> {nanos, calls}. */
+    private static final Map<Kind, Map<String, LongAdder[]>> stats = new EnumMap<>(Kind.class);
+
+    static {
+        for (Kind k : Kind.values()) stats.put(k, new ConcurrentHashMap<>());
+    }
+
+    /** Implemented by the feature and structure mixins: the registry name, looked up once per object. */
+    public interface Named {
+        String kestrel$name();
+    }
 
     /** Start times by nesting depth, per worker thread. */
     private static final ThreadLocal<long[]> starts = ThreadLocal.withInitial(() -> new long[33]);
@@ -63,24 +73,30 @@ public final class WorldgenProfiler {
         return lightNanos.sum();
     }
 
+    private static volatile boolean busyActive;
+
     public static boolean active() {
         return active;
     }
 
-    static void start() {
-        stats.clear();
+    /** Only the cheap busy-time hooks (generation queue, light thread). */
+    public static boolean busyActive() {
+        return busyActive;
+    }
+
+    static void start(boolean lite) {
+        stats.values().forEach(Map::clear);
         queueNanos.reset();
         lightNanos.reset();
-        active = true;
+        busyActive = true;
+        active = !lite;
     }
 
     static WorldgenReport stop(long newChunks) {
         active = false;
+        busyActive = false;
         WorldgenReport report = new WorldgenReport(newChunks);
-        stats.forEach((k, v) -> {
-            int space = k.indexOf(' ');
-            report.add(Kind.valueOf(k.substring(0, space)), k.substring(space + 1), v[0].sum(), v[1].sum());
-        });
+        stats.forEach((kind, byKey) -> byKey.forEach((key, v) -> report.add(kind, key, v[0].sum(), v[1].sum())));
         return report;
     }
 
@@ -100,17 +116,19 @@ public final class WorldgenProfiler {
         d--;
         s[32] = d;
         long nanos = System.nanoTime() - s[d];
-        LongAdder[] v = stats.computeIfAbsent(kind.name() + " " + key, k -> new LongAdder[]{new LongAdder(), new LongAdder()});
+        Map<String, LongAdder[]> byKey = stats.get(kind);
+        LongAdder[] v = byKey.get(key);
+        if (v == null) v = byKey.computeIfAbsent(key, k -> new LongAdder[]{new LongAdder(), new LongAdder()});
         v[0].add(nanos);
         v[1].increment();
     }
 
     public static String featureKey(PlacedFeature feature) {
-        return keys.computeIfAbsent(feature, f -> key(Registries.PLACED_FEATURE, feature));
+        return key(Registries.PLACED_FEATURE, feature);
     }
 
     public static String structureKey(Structure structure) {
-        return keys.computeIfAbsent(structure, s -> key(Registries.STRUCTURE, structure));
+        return key(Registries.STRUCTURE, structure);
     }
 
     private static <T> String key(ResourceKey<? extends Registry<T>> registry, T value) {

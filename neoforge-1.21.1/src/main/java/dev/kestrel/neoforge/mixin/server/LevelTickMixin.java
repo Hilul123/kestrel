@@ -19,7 +19,7 @@ public abstract class LevelTickMixin {
     @WrapOperation(method = "tickBlockEntities", require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V"))
     private void kestrel$timeBlockEntity(TickingBlockEntity ticker, Operation<Void> original) {
-        if (!ServerProfiler.active()) {
+        if (!ServerProfiler.timing()) {
             original.call(ticker);
             return;
         }
@@ -33,11 +33,11 @@ public abstract class LevelTickMixin {
 
     @Inject(method = "guardEntityTick", at = @At("HEAD"), require = 0)
     private <T extends Entity> void kestrel$entityStart(Consumer<T> tick, T entity, CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.entityStart();
+        if (ServerProfiler.timing()) ServerProfiler.entityStart();
     }
 
     @Inject(method = "guardEntityTick", at = @At("RETURN"), require = 0)
     private <T extends Entity> void kestrel$entityEnd(Consumer<T> tick, T entity, CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.entityEnd(entity.getType());
+        if (ServerProfiler.timing()) ServerProfiler.entityEnd(entity.getType());
     }
 }

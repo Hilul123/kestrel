@@ -20,31 +20,31 @@ import java.util.function.BooleanSupplier;
 public abstract class ChunkCacheMixin {
     @Inject(method = "tick(Ljava/util/function/BooleanSupplier;Z)V", at = @At("HEAD"), require = 0)
     private void kestrel$tickStart(BooleanSupplier hasTime, boolean tickChunks, CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.worldStart(WorldPart.CHUNK_UPKEEP);
+        if (ServerProfiler.timing()) ServerProfiler.worldStart(WorldPart.CHUNK_UPKEEP);
     }
 
     @Inject(method = "tick(Ljava/util/function/BooleanSupplier;Z)V", at = @At("RETURN"), require = 0)
     private void kestrel$tickEnd(BooleanSupplier hasTime, boolean tickChunks, CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.worldEnd(WorldPart.CHUNK_UPKEEP);
+        if (ServerProfiler.timing()) ServerProfiler.worldEnd(WorldPart.CHUNK_UPKEEP);
     }
 
     @Inject(method = "tickChunks()V", at = @At("HEAD"), require = 0)
     private void kestrel$chunksStart(CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.worldStart(WorldPart.SPAWNING);
+        if (ServerProfiler.timing()) ServerProfiler.worldStart(WorldPart.SPAWNING);
     }
 
     @Inject(method = "tickChunks()V", at = @At("RETURN"), require = 0)
     private void kestrel$chunksEnd(CallbackInfo ci) {
-        if (ServerProfiler.active()) ServerProfiler.worldEnd(WorldPart.SPAWNING);
+        if (ServerProfiler.timing()) ServerProfiler.worldEnd(WorldPart.SPAWNING);
     }
 
     @Inject(method = "pollTask()Z", at = @At("HEAD"), require = 0)
     private void kestrel$taskStart(CallbackInfoReturnable<Boolean> cir) {
-        if (ServerProfiler.active()) ServerProfiler.worldStart(WorldPart.CHUNK_TASKS);
+        if (ServerProfiler.timing()) ServerProfiler.worldStart(WorldPart.CHUNK_TASKS);
     }
 
     @Inject(method = "pollTask()Z", at = @At("RETURN"), require = 0)
     private void kestrel$taskEnd(CallbackInfoReturnable<Boolean> cir) {
-        if (ServerProfiler.active()) ServerProfiler.worldEnd(WorldPart.CHUNK_TASKS);
+        if (ServerProfiler.timing()) ServerProfiler.worldEnd(WorldPart.CHUNK_TASKS);
     }
 }

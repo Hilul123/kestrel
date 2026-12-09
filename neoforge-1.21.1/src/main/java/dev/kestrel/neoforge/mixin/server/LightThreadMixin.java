@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LightThreadMixin {
     @Inject(method = "runUpdate", at = @At("HEAD"), require = 0)
     private void kestrel$start(CallbackInfo ci) {
-        if (WorldgenProfiler.active()) WorldgenProfiler.lightStart();
+        if (WorldgenProfiler.busyActive()) WorldgenProfiler.lightStart();
     }
 
     @Inject(method = "runUpdate", at = @At("RETURN"), require = 0)
     private void kestrel$end(CallbackInfo ci) {
-        if (WorldgenProfiler.active()) WorldgenProfiler.lightEnd();
+        if (WorldgenProfiler.busyActive()) WorldgenProfiler.lightEnd();
     }
 }
