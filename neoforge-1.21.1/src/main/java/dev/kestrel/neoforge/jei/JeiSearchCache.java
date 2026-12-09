@@ -79,11 +79,11 @@ public final class JeiSearchCache {
     public static synchronized void start() {
         String newKey = computeKey();
         seen.clear();
-        if (newKey.equals(key) && loading != null) return;
-        key = newKey;
         hits.set(0);
         misses.set(0);
         missNanos.set(0);
+        if (newKey.equals(key) && loading != null) return;
+        key = newKey;
         Path file = dir().resolve(newKey + ".bin");
         loading = CompletableFuture.supplyAsync(() -> read(file));
     }
