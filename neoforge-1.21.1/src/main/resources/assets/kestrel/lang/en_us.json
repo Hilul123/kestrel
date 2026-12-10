@@ -39,5 +39,8 @@
   "kestrel.configuration.shareWithPlayers": "Share server info with players",
   "kestrel.configuration.operatorsOnly": "Only with operators",
   "kestrel.configuration.general": "General",
-  "kestrel.configuration.general.button": "Open"
+  "kestrel.configuration.general.button": "Open",
+  "kestrel.configuration.factories": "Factories (machines far from players)",
+  "kestrel.configuration.factories.button": "Open",
+  "kestrel.configuration.range": "Range in chunks (0 = simulation distance)"
 }

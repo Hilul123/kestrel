@@ -14,6 +14,7 @@ public final class ServerFixes {
     public static void register(IEventBus gameBus) {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
         SettingsGuard.register(gameBus);
+        Factories.register(gameBus);
         gameBus.addListener(net.neoforged.neoforge.event.server.ServerStoppedEvent.class, e -> {
             ModFixes.flushWrites();
             StructureCaches.clear();
@@ -41,6 +42,12 @@ public final class ServerFixes {
                 .requires(Access::any)
                 .then(SettingsGuard.configCommand())
                 .then(SettingsGuard.accessCommand())
+                .then(Commands.literal("factories").requires(Access::profiler)
+                        .executes(ctx -> Factories.start(ctx.getSource(), 120))
+                        .then(Commands.argument("seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(20, 900))
+                                .executes(ctx -> Factories.start(ctx.getSource(),
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "seconds"))))
+                        .then(Commands.literal("stop").executes(ctx -> Factories.stop(ctx.getSource()))))
                 .then(Commands.literal("power")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(powerStatus()), false);

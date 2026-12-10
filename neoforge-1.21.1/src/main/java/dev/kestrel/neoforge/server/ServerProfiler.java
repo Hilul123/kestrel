@@ -347,6 +347,8 @@ public final class ServerProfiler {
         StructureCaches.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
+        machinesTimed = !chunksOnly;
+        if (machinesTimed) Factories.profileStarted(serverThread);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -430,6 +432,10 @@ public final class ServerProfiler {
         report.note(StructureLayouts.statsLine());
         report.note(StructureLayouts.costLine());
         report.note(StructureCaches.statsLine());
+        if (machinesTimed) {
+            machinesTimed = false;
+            for (String line : Factories.profileFinished(server, wall, ticks)) report.note(line);
+        }
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
@@ -470,6 +476,13 @@ public final class ServerProfiler {
         Path listeners = listenerReport;
         if (to != null && listeners != null)
             to.sendSuccess(() -> Component.literal("Listener flamegraph: " + FMLPaths.GAMEDIR.get().relativize(listeners) + " (open in a browser)"), false);
+    }
+
+    private static boolean machinesTimed;
+
+    /** Writes a one-file report into its own run folder; returns the file or null. */
+    static Path writeReport(String type, String name, String content) {
+        return write(newRunDir(type), List.of(content.split("\n", -1)), name);
     }
 
     private static Path newRunDir(String type) {

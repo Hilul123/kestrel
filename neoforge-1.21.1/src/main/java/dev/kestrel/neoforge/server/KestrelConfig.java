@@ -28,6 +28,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
     public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
     public static final ModConfigSpec.BooleanValue SERVER_INFO;
+    public static final ModConfigSpec.IntValue FACTORY_RANGE;
     public static final ModConfigSpec.BooleanValue SERVER_INFO_OPS_ONLY;
 
     static {
@@ -92,6 +93,12 @@ public final class KestrelConfig {
         AETHER_CAPE = b.comment("Aether: find the cape slot with a plain loop instead of a parallel stream. It runs for every",
                         "player model lookup (several times a frame) and woke the shared thread pool each time (~5% of the render thread).")
                 .define("aetherCapeWithoutParallelStream", true);
+        b.pop();
+        b.push("factories");
+        FACTORY_RANGE = b.comment("Machines farther than this many chunks from every player count as 'outside player range' (only",
+                        "ticking because a chunk loader keeps them loaded). 0 = the server's simulation distance.",
+                        "Used by the machine numbers in /kestrel profile and by /kestrel factories (measuring only, nothing is skipped).")
+                .defineInRange("range", 0, 0, 64);
         b.pop();
         b.push("serverInfo");
         SERVER_INFO = b.comment("Players with Kestrel can see this server's CPU, cores, memory, TPS and settings in their",
