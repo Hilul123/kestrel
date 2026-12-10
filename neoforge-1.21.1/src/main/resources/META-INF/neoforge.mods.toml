@@ -6,9 +6,9 @@ license="All Rights Reserved"
 modId="kestrel"
 version="${file.jarVersion}"
 displayName="Kestrel"
-description='''Loads client-side mods while you play, without restarting the game.'''
+description='''Performance helper for big modpacks: loads client mods while you play, caches JEI's search data, and profiles server ticks per mod (/kestrel profile).'''
 authors="Tim Stahl"
-# Client-only: servers neither need nor see it.
+# Optional on either side: clients and servers don't need to match.
 displayTest="IGNORE_ALL_VERSION"
 
 # Optional speed-ups for other mods (JEI search cache). Each one switches itself off if its target is missing.
@@ -20,11 +20,11 @@ modId="neoforge"
 type="required"
 versionRange="[21.1,21.2)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"
 
 [[dependencies.kestrel]]
 modId="minecraft"
 type="required"
 versionRange="[1.21.1,1.21.2)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"

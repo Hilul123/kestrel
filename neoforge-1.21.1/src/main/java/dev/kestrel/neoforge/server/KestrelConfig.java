@@ -1,0 +1,135 @@
+package dev.kestrel.neoforge.server;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** config/kestrel-common.toml: switches for Kestrel's server-side fixes. */
+public final class KestrelConfig {
+    private KestrelConfig() {}
+
+    public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.BooleanValue MASTER;
+    public static final ModConfigSpec.BooleanValue AI_THROTTLE;
+    public static final ModConfigSpec.IntValue AI_DISTANCE;
+    public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
+    public static final ModConfigSpec.BooleanValue PARALLEL_STRUCTURE_STARTS;
+    public static final ModConfigSpec.BooleanValue PARALLEL_FEATURES;
+    public static final ModConfigSpec.IntValue WORLDGEN_THREADS;
+    public static final ModConfigSpec.IntValue CHUNK_LOADS;
+    public static final ModConfigSpec.BooleanValue FAST_STRUCTURE_LAYOUTS;
+    public static final ModConfigSpec.IntValue STRUCTURE_PIECE_CHECKS;
+    public static final ModConfigSpec.BooleanValue STRUCTURE_UPGRADE_CACHE;
+    public static final ModConfigSpec.BooleanValue KEEP_TEMPLATES;
+    public static final ModConfigSpec.BooleanValue HEIGHT_CACHE;
+    public static final ModConfigSpec.BooleanValue FLAMINGO_SLOTS;
+    public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
+    public static final ModConfigSpec.BooleanValue AETHER_CAPE;
+    public static final ModConfigSpec.BooleanValue ARS_SKY;
+    public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
+    public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
+    public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
+    public static final ModConfigSpec.BooleanValue SERVER_INFO;
+    public static final ModConfigSpec.BooleanValue SERVER_INFO_OPS_ONLY;
+
+    static {
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
+        b.push("general");
+        MASTER = b.comment("Master switch. false = Kestrel does nothing: every fix, cache and hot-loading is off and it writes no files.",
+                        "Takes effect at once for most things; after a restart Kestrel doesn't even hook into the game (no mixins).",
+                        "Server: /kestrel power on|off (owner only).")
+                .define("enabled", true);
+        b.pop();
+        b.push("mobAi");
+        AI_THROTTLE = b.comment("Mobs far from every player think (pathfinding, choosing goals) less often:",
+                        "every 2nd tick from 'distance' blocks, every 4th tick from twice that.",
+                        "Never for mobs that are fighting, hurt, leashed, ridden or bosses. Toggle in game: /kestrel ai on|off")
+                .define("enabled", true);
+        AI_DISTANCE = b.comment("Blocks from the nearest player where throttling starts.")
+                .defineInRange("distance", 48, 16, 512);
+        b.pop();
+        b.push("worldgen");
+        PARALLEL_WORLDGEN = b.comment("Generate several chunks at once: structure starts, surface and carvers run on all worker",
+                        "threads instead of one chunk at a time (vanilla already does this for terrain noise).",
+                        "Toggle in game: /kestrel worldgen on|off")
+                .define("parallelSteps", true);
+        PARALLEL_STRUCTURE_STARTS = b.comment("Include structure starts (structure layout). Turn off if a structure mod misbehaves.")
+                .define("parallelStructureStarts", true);
+        PARALLEL_FEATURES = b.comment("EXPERIMENTAL: also run features (trees, ores, structure blocks) in parallel, for chunks",
+                        "whose 3x3 areas don't touch. Faster, but a mod whose features aren't thread-safe could misbehave.",
+                        "Toggle in game: /kestrel worldgen features on|off")
+                .define("parallelFeatures", false);
+        WORLDGEN_THREADS = b.comment("Threads for Kestrel's parallel world generation. 0 = automatic: all cores but 3 in",
+                        "singleplayer (server, client render, chunk meshes), all but 2 on a dedicated server. Needs a restart.")
+                .defineInRange("threads", 0, 0, 64);
+        CHUNK_LOADS = b.comment("How many chunks around players may load or generate at once. Vanilla: 4.",
+                        "0 = automatic (4 per worldgen thread) while parallelSteps is on. Needs a world reload.")
+                .defineInRange("chunksAtOnce", 0, 0, 256);
+        b.pop();
+        b.push("structures");
+        FAST_STRUCTURE_LAYOUTS = b.comment("Fast jigsaw layouts (villages, outposts, most mod structures): placed pieces are kept",
+                        "as a box list instead of one ever more complex shape. Same structures, much faster.",
+                        "Toggle in game: /kestrel structures on|off")
+                .define("fastLayouts", true);
+        STRUCTURE_PIECE_CHECKS = b.comment("Safety limit: piece checks per structure layout before Kestrel finishes it early",
+                        "(stops broken structure pools from taking minutes). Deterministic: same seed, same result.",
+                        "Normal structures need far fewer. 0 = no limit.")
+                .defineInRange("maxPieceChecks", 100000, 0, Integer.MAX_VALUE);
+        STRUCTURE_UPGRADE_CACHE = b.comment("Many mods ship structure files from old Minecraft versions that are upgraded block by block",
+                        "on every load. Kestrel keeps the upgraded copy in .kestrel/cache/structures (safe to delete).")
+                .define("upgradeCache", true);
+        KEEP_TEMPLATES = b.comment("Keep loaded structure templates for the session, like vanilla does, even if another mod",
+                        "(ModernFix) lets memory pressure drop them, which makes them load again and again.",
+                        "Costs memory; only worth it if the profile shows many 'reloads avoided'.")
+                .define("keepTemplatesLoaded", false);
+        HEIGHT_CACHE = b.comment("Remember terrain heights that structures ask for before the terrain exists (same answers, computed once).")
+                .define("terrainHeightCache", true);
+        b.pop();
+        b.push("modFixes");
+        FLAMINGO_SLOTS = b.comment("Reliquified Artifacts: look up the Helium Flamingo's slots once per tick instead of on every swim check.")
+                .define("heliumFlamingoSlotsPerTick", true);
+        COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
+                        "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
+                .define("cosmeticArmorBackgroundSave", true);
+        AETHER_CAPE = b.comment("Aether: find the cape slot with a plain loop instead of a parallel stream. It runs for every",
+                        "player model lookup (several times a frame) and woke the shared thread pool each time (~5% of the render thread).")
+                .define("aetherCapeWithoutParallelStream", true);
+        b.pop();
+        b.push("serverInfo");
+        SERVER_INFO = b.comment("Players with Kestrel can see this server's CPU, cores, memory, TPS and settings in their",
+                        "pause menu (Kestrel > Server info). Only memory/GC JVM flags are shared, never -D values or paths.")
+                .define("shareWithPlayers", true);
+        SERVER_INFO_OPS_ONLY = b.comment("Only show it to operators (permission level 2 or higher).")
+                .define("operatorsOnly", false);
+        b.pop();
+        b.push("clientFixes");
+        ARS_SKY = b.comment("Ars Nouveau draws the sky, clouds and rain a second time every frame for its sky blocks.",
+                        "Kestrel only does that while a sky block is on screen. Looks the same, saves ~0.2 ms per frame.")
+                .define("arsSkyOnlyWhenVisible", true);
+        GOGGLE_FOG = b.comment("Reliquified Artifacts: check the night vision goggles once per tick, not on every fog event.")
+                .define("reliquifiedGoggleFogPerTick", true);
+        MAHOU_ENTITIES = b.comment("Mahou Tsukai: copy the entity list once per frame for its world renderers instead of four times.")
+                .define("mahouEntityListPerFrame", true);
+        MFFS_GLITCH = b.comment("MFFS: skip the full-screen projector glitch pass while nothing glitchy is on screen.")
+                .define("mffsGlitchOnlyWhenUsed", true);
+        b.pop();
+        SPEC = b.build();
+    }
+
+    /** False if Kestrel was switched off when the game started, so none of its hooks are in the game (until a restart). */
+    public static boolean hooksActive() {
+        return !"off".equals(System.getProperty("kestrel.hooks"));
+    }
+
+    /** The master switch, or true while the config isn't loaded yet. */
+    public static boolean master() {
+        try {
+            return MASTER.get();
+        } catch (IllegalStateException notLoaded) {
+            return true;
+        }
+    }
+
+    /** A feature switch combined with the master switch. */
+    public static boolean on(ModConfigSpec.BooleanValue feature) {
+        return MASTER.get() && feature.get();
+    }
+}

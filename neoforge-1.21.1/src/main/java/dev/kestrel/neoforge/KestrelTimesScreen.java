@@ -34,9 +34,11 @@ final class KestrelTimesScreen extends Screen {
         list = new TimesList(minecraft, width, height - 84, 32);
         addRenderableWidget(list);
         measure = addRenderableWidget(Button.builder(measureLabel(), b -> toggle())
-                .bounds(width / 2 - 154, height - 27, 150, 20).build());
+                .bounds(width / 2 - 184, height - 27, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Flamegraph (browser)"), b -> openFlamegraph())
+                .bounds(width / 2 - 30, height - 27, 130, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Back"), b -> onClose())
-                .bounds(width / 2 + 4, height - 27, 150, 20).build());
+                .bounds(width / 2 + 104, height - 27, 80, 20).build());
         rates.sample(Profiler.totals(), System.nanoTime());
         refreshList();
     }
@@ -75,6 +77,19 @@ final class KestrelTimesScreen extends Screen {
         refreshList();
     }
 
+    /** Writes the report files (for the running session: what's measured so far) and opens the page. */
+    private void openFlamegraph() {
+        java.nio.file.Path p = Profiler.measuringAll() || Profiler.lastReport() == null ? Profiler.export() : Profiler.lastReport();
+        if (p == null) {
+            status = "Nothing measured yet: press Measure first.";
+            return;
+        }
+        status = "Saved to " + net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().relativize(p) + " (+ .txt and .folded.txt)";
+        net.minecraft.Util.getPlatform().openFile(p.toFile());
+    }
+
+    private String status;
+
     @Override
     public void tick() {
         measure.setMessage(measureLabel());
@@ -93,7 +108,8 @@ final class KestrelTimesScreen extends Screen {
         String hint = Profiler.measuringAll() ? "Measuring every mod (" + Profiler.sessionSeconds() + " s so far). Close this screen and play; come back to see results."
                 : Profiler.hasSession() ? "Average over the last measurement (" + Profiler.sessionSeconds() + " s). Press Measure to run it again."
                 : "Hot-loaded mods are always measured. Press Measure to include every mod.";
-        g.drawCenteredString(font, Component.literal(hint), width / 2, height - 46, 0xAAAAAA);
+        g.drawCenteredString(font, Component.literal(status != null ? status
+                : Profiler.tree() != null ? hint + " Click a mod for its listeners." : hint), width / 2, height - 46, 0xAAAAAA);
     }
 
     @Override
@@ -137,6 +153,12 @@ final class KestrelTimesScreen extends Screen {
             g.drawString(font, font.plainSubstrByWidth(name, width - 130), left + 2, top + 2, 0xFFFFFF);
             String value = String.format(Locale.ROOT, "%.2f ms/s  (peak %.1f)", rate.msPerSecond(), rate.peakMsPerSecond());
             g.drawString(font, value, left + width - font.width(value) - 2, top + 2, 0xCCCCCC);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (Profiler.tree() != null) minecraft.setScreen(new KestrelListenersScreen(KestrelTimesScreen.this, rate.key(), name));
+            return true;
         }
 
         @Override

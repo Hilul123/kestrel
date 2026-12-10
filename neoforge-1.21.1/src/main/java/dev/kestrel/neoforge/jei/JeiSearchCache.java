@@ -77,6 +77,7 @@ public final class JeiSearchCache {
 
     /** Computes the cache key for the current world/server and starts reading the file in the background. */
     public static synchronized void start() {
+        if (!dev.kestrel.neoforge.server.KestrelConfig.master()) return;
         String newKey = computeKey();
         seen.clear();
         hits.set(0);
@@ -89,7 +90,7 @@ public final class JeiSearchCache {
     }
 
     public static Set<String> lookup(ListElementInfo<?> info, IIngredientManager manager) {
-        if (broken) return null;
+        if (broken || !dev.kestrel.neoforge.server.KestrelConfig.master()) return null;
         try {
             String uid = uid(info, manager);
             Set<String> cached = loaded().get(uid);
@@ -108,7 +109,7 @@ public final class JeiSearchCache {
     }
 
     public static void record(ListElementInfo<?> info, IIngredientManager manager, Set<String> strings) {
-        if (broken || strings == null) return;
+        if (broken || strings == null || !dev.kestrel.neoforge.server.KestrelConfig.master()) return;
         Long started = missStart.get();
         missStart.remove();
         try {
@@ -122,7 +123,7 @@ public final class JeiSearchCache {
 
     /** JEI finished its search index: log what the cache did and save if anything new was learned. */
     public static void buildFinished() {
-        if (broken || seen.isEmpty()) return;
+        if (broken || seen.isEmpty() || !dev.kestrel.neoforge.server.KestrelConfig.master()) return;
         int h = hits.get(), m = misses.get();
         LOG.info("Kestrel: JEI search cache: {} items from cache, {} generated ({} ms spent generating)",
                 h, m, missNanos.get() / 1_000_000);

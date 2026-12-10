@@ -2,10 +2,41 @@
   "required": false,
   "minVersion": "0.8",
   "package": "dev.kestrel.neoforge.mixin",
+  "plugin": "dev.kestrel.neoforge.mixin.KestrelMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "jei.ListElementInfoMixin",
-    "jei.ElementSearchMixin"
+    "jei.ElementSearchMixin",
+    "client.ArsSkyTextureMixin",
+    "client.ArsSkyBlockMixin",
+    "client.ReliquifiedGoggleFogMixin",
+    "client.MahouEntityListMixin",
+    "client.MffsGlitchMixin",
+    "client.RenderTargetWriteMixin",
+    "client.AetherCapeStreamMixin",
+    "client.ServerHealthMixin"
   ],
-  "injectors": { "defaultRequire": 0 }
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "mixins": [
+    "server.LevelTickMixin",
+    "server.ChunkCacheMixin",
+    "server.MobAiMixin",
+    "server.PlayerChunkSenderAccessor",
+    "server.WorldgenFeatureMixin",
+    "server.WorldgenStructureMixin",
+    "server.WorldgenStructureStartMixin",
+    "server.WorldgenStepMixin",
+    "server.ParallelWorldgenMixin",
+    "server.ChunkLoadLimitMixin",
+    "server.WorldgenQueueMixin",
+    "server.LightThreadMixin",
+    "server.ChunkWaitMixin",
+    "server.StructureLayoutMixin",
+    "server.StructureTemplateLoadMixin",
+    "server.TerrainHeightMixin",
+    "server.HeliumFlamingoMixin",
+    "server.CosmeticArmorSaveMixin"
+  ]
 }

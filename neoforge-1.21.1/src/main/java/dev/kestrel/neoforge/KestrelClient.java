@@ -46,6 +46,12 @@ final class KestrelClient {
     /** Runs on the game thread once loading has finished. */
     static void start() {
         if (instance != null) return;
+        if (!dev.kestrel.neoforge.server.KestrelConfig.master()) {
+            KestrelMod.LOG.info("Kestrel is switched off (config general.enabled = false)");
+            return;
+        }
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.RenderFrameEvent.Pre.class,
+                e -> dev.kestrel.neoforge.client.RenderFixes.newFrame());
         Path mods = FMLPaths.MODSDIR.get();
         Path cache = FMLPaths.GAMEDIR.get().resolve(".kestrel").resolve("nested");
         KestrelClient client = new KestrelClient(cache);
@@ -64,6 +70,7 @@ final class KestrelClient {
             return t;
         });
         watcher.start(scheduler, 500, changes -> {
+            if (!dev.kestrel.neoforge.server.KestrelConfig.master()) return; // switched off: ignore the mods folder
             KestrelMod.LOG.info("Kestrel: mods folder changed: {}", changes);
             client.pipeline.onChanges(changes).exceptionally(t -> {
                 KestrelMod.LOG.error("Kestrel: error handling mods folder change", t);
