@@ -60,7 +60,6 @@ public final class Factories {
 
     private static final int MAX_GROUP = 4096;
     private static final int MAX_SLOTS = 2048;
-    private static final int CHANGE_MARGIN_CHUNKS = 4; // quarries/miners work a few chunks away from themselves
 
     // ---- timing (shared by the profiler and the factory check) ----------------------------
 
@@ -101,9 +100,23 @@ public final class Factories {
         }
     }
 
+    /** The machine whose tick is running right now (server thread only), so block changes can be blamed exactly. */
+    private static Level currentLevel;
+    private static long currentPos;
+
+    public static void tickStart(Level level, TickingBlockEntity ticker) {
+        currentLevel = level;
+        currentPos = ticker.getPos().asLong();
+    }
+
+    public static void tickEnd() {
+        currentLevel = null;
+    }
+
     public static void record(Level level, TickingBlockEntity ticker, long nanos) {
         if (!(level instanceof ServerLevel server)) return;
         BlockPos pos = ticker.getPos();
+        if (!server.shouldTickBlocksAt(pos)) return; // loaded but not ticking (edge of view distance): its tick does nothing
         boolean far = unattended(server, pos.getX() >> 4, pos.getZ() >> 4);
         TypeStat s = types.computeIfAbsent(ticker.getType(), k -> new TypeStat());
         if (far) {
@@ -116,10 +129,12 @@ public final class Factories {
         if (run != null) posNanos.computeIfAbsent(level, k -> new Long2LongOpenHashMap()).addTo(pos.asLong(), nanos);
     }
 
+    /** Counts a block replaced by a different block, blamed on the machine whose tick did it (if any). */
     public static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState state) {
-        if (chunk.getLevel().isClientSide()) return;
+        Level level = chunk.getLevel();
+        if (level.isClientSide() || currentLevel != level) return; // not caused by a machine (mobs, crops, random ticks)
         if (chunk.getBlockState(pos).getBlock() == state.getBlock()) return; // same block, new state (a furnace lighting up)
-        blockChanges.computeIfAbsent(chunk.getLevel(), k -> new Long2LongOpenHashMap()).addTo(chunk.getPos().toLong(), 1);
+        blockChanges.computeIfAbsent(level, k -> new Long2LongOpenHashMap()).addTo(currentPos, 1);
     }
 
     /** Range in chunks: the config value, or the server's simulation distance. */
@@ -188,7 +203,8 @@ public final class Factories {
         // results
         double accuracy = 100, costMsPerS, itemsPerMin, energyPerTick;
         long changes;
-        boolean idle;
+        boolean idle, settled;
+        final List<String> worst = new ArrayList<>();
         String verdict = "";
 
         Group(ServerLevel level) {
@@ -300,6 +316,7 @@ public final class Factories {
             for (TickingBlockEntity t : new ArrayList<>(((LevelTickersAccessor) level).kestrel$blockEntityTickers())) {
                 if (t.isRemoved()) continue;
                 BlockPos p = t.getPos();
+                if (!level.shouldTickBlocksAt(p)) continue; // loaded but not ticking
                 if (unattended(level, p.getX() >> 4, p.getZ() >> 4)) seeds.add(p.asLong());
             }
             LongOpenHashSet visited = new LongOpenHashSet();
@@ -398,13 +415,20 @@ public final class Factories {
             Set<String> keys = new HashSet<>(s0.keySet());
             keys.addAll(s1.keySet());
             keys.addAll(s2.keySet());
-            double err = 0, actualMove = 0, predictedMove = 0, items = 0, energy = 0;
+            double err = 0, actualMove = 0, predictedMove = 0, firstMove = 0, items = 0, energy = 0;
+            List<double[]> misses = new ArrayList<>();
+            List<String> missKeys = new ArrayList<>();
             for (String k : keys) {
                 double v0 = s0.getOrDefault(k, 0.0), v1 = s1.getOrDefault(k, 0.0), v2 = s2.getOrDefault(k, 0.0);
                 double pred = Math.max(0, v1 + (v1 - v0));
                 Double cap = g.caps.get(k);
                 if (cap != null && cap > 0) pred = Math.min(cap, pred);
                 err += Math.abs(pred - v2);
+                firstMove += Math.abs(v1 - v0);
+                if (Math.abs(pred - v2) > 0) {
+                    misses.add(new double[]{Math.abs(pred - v2), v0, v1, v2, pred});
+                    missKeys.add(k);
+                }
                 actualMove += Math.abs(v2 - v1);
                 predictedMove += Math.abs(pred - v1);
                 if (k.contains("|i|")) items += Math.abs(v2 - v1);
@@ -413,6 +437,14 @@ public final class Factories {
             double denom = Math.max(actualMove, predictedMove);
             g.idle = denom == 0;
             g.accuracy = g.idle ? 100 : Math.max(0, 100 * (1 - err / denom));
+            g.settled = actualMove == 0 && firstMove > 0;
+            Integer[] order = new Integer[misses.size()];
+            for (int i = 0; i < order.length; i++) order[i] = i;
+            java.util.Arrays.sort(order, (a, b) -> Double.compare(misses.get(b)[0], misses.get(a)[0]));
+            for (int i = 0; i < Math.min(3, order.length); i++) {
+                double[] m = misses.get(order[i]);
+                g.worst.add(String.format(Locale.ROOT, "%s: %.0f -> %.0f -> %.0f (predicted %.0f)", missKeys.get(order[i]), m[1], m[2], m[3], m[4]));
+            }
             g.itemsPerMin = items * 60 / r.seconds;
             g.energyPerTick = energy / (r.seconds * 20.0);
 
@@ -423,14 +455,12 @@ public final class Factories {
             totalCost += g.costMsPerS;
 
             Long2LongOpenHashMap bc = blockChanges.get(g.level);
-            if (bc != null)
-                for (int x = g.minCx - CHANGE_MARGIN_CHUNKS; x <= g.maxCx + CHANGE_MARGIN_CHUNKS; x++)
-                    for (int z = g.minCz - CHANGE_MARGIN_CHUNKS; z <= g.maxCz + CHANGE_MARGIN_CHUNKS; z++)
-                        if (unattended(g.level, x, z)) g.changes += bc.get(net.minecraft.world.level.ChunkPos.asLong(x, z));
+            if (bc != null) for (BlockPos p : g.members) g.changes += bc.get(p.asLong());
 
             if (g.touchesPlayers) g.verdict = "no: connected to machines inside a player's range";
-            else if (g.changes > 0) g.verdict = "no: blocks change around it (" + g.changes + "; quarry, farm, breaker or placer?)";
+            else if (g.changes > 0) g.verdict = "no: its machines change blocks in the world (" + g.changes + " times; breaker, placer, quarry, farm)";
             else if (g.tooBig) g.verdict = "unsure: too big to read completely (huge storage or > " + MAX_GROUP + " blocks)";
+            else if (g.settled) g.verdict = "maybe: it changed in the first half, then stopped (still starting up, or something filled up/ran out); run again";
             else if (g.accuracy >= 95) g.verdict = g.idle ? "yes (idle: nothing moved)" : "yes";
             else if (g.accuracy >= 80) g.verdict = "maybe: mostly steady";
             else g.verdict = "no: flows aren't steady";
@@ -447,8 +477,16 @@ public final class Factories {
         full.append(String.format(Locale.ROOT, "Machine time of these groups: %.2f ms/s. Could be simulated instead of ticked: %d groups, %.2f ms/s"
                 + " (%.1f%% of a tick budget).%n", totalCost, freezable, freezableCost, freezableCost / 10.0));
         full.append("Accuracy = how well 'steady rates from the first half' predicted the second half's inventories, tanks and energy.\n");
-        full.append("Nothing was frozen or skipped; everything ticked normally.\n\n");
+        full.append("Nothing was frozen or skipped; everything ticked normally.\n");
+        full.append("Block changes are counted only when a machine's own tick makes them, and blamed on that machine.\n\n");
+        int small = 0;
+        double smallCost = 0;
         for (Group g : r.groups) {
+            if (g.costMsPerS < 0.05 && g.itemsPerMin == 0 && g.energyPerTick == 0 && g.changes == 0) {
+                small++;
+                smallCost += g.costMsPerS;
+                continue;
+            }
             BlockPos first = g.members.get(0);
             List<Map.Entry<String, Integer>> tc = new ArrayList<>(g.typeCounts.entrySet());
             tc.sort(Comparator.comparingInt((Map.Entry<String, Integer> e) -> -e.getValue()));
@@ -458,7 +496,10 @@ public final class Factories {
             full.append(String.format(Locale.ROOT, "%s %d %d %d: %d blocks (%d ticking) | %.2f ms/s | accuracy %.0f%% | %.0f items/min, %.0f FE/t moved | %s%n    %s%n",
                     g.level.dimension().location(), first.getX(), first.getY(), first.getZ(), g.members.size(), g.ticking,
                     g.costMsPerS, g.accuracy, g.itemsPerMin, g.energyPerTick, g.verdict, types));
+            for (String w : g.worst) full.append("    off: ").append(w).append('\n');
         }
+        if (small > 0)
+            full.append(String.format(Locale.ROOT, "%n+ %d small idle groups (chests, spawners, campfires, nests...) under 0.05 ms/s each, %.2f ms/s together%n", small, smallCost));
 
         Path file = ServerProfiler.writeReport("factories", "factories.txt", full.toString());
         double total = totalCost;

@@ -25,6 +25,7 @@ public abstract class LevelTickMixin {
             original.call(ticker);
             return;
         }
+        if (machines) Factories.tickStart((Level) (Object) this, ticker);
         long started = machines ? System.nanoTime() : 0;
         if (profile) ServerProfiler.blockEntityStart();
         try {
@@ -32,6 +33,7 @@ public abstract class LevelTickMixin {
         } finally {
             if (profile) ServerProfiler.blockEntityEnd(ticker.getType());
             if (machines) Factories.record((Level) (Object) this, ticker, System.nanoTime() - started);
+            if (machines) Factories.tickEnd();
         }
     }
 
