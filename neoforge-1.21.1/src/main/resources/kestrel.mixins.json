@@ -46,6 +46,7 @@
     "server.ItemMergePartsMixin",
     "server.XpMergePartsMixin",
     "server.PathSearchPartsMixin",
-    "server.GoalTimingMixin"
+    "server.GoalTimingMixin",
+    "server.MovePartsMixin"
   ]
 }
