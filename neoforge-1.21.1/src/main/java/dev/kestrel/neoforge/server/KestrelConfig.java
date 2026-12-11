@@ -21,6 +21,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue KEEP_TEMPLATES;
     public static final ModConfigSpec.BooleanValue HEIGHT_CACHE;
     public static final ModConfigSpec.BooleanValue FLAMINGO_SLOTS;
+    public static final ModConfigSpec.BooleanValue RELICS_LOOKUP;
     public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
     public static final ModConfigSpec.BooleanValue AETHER_CAPE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
@@ -87,6 +88,9 @@ public final class KestrelConfig {
         b.push("modFixes");
         FLAMINGO_SLOTS = b.comment("Reliquified Artifacts: look up the Helium Flamingo's slots once per tick instead of on every swim check.")
                 .define("heliumFlamingoSlotsPerTick", true);
+        RELICS_LOOKUP = b.comment("Relics: for mobs, gather relic stacks once per tick and answer every relic check of that tick",
+                        "from that list (roller skate, leafy mantle, ... ask several times per mob per tick). Players are not cached.")
+                .define("relicsLookupPerTick", true);
         COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
                         "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
                 .define("cosmeticArmorBackgroundSave", true);

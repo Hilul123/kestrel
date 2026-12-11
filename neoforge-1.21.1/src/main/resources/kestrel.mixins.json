@@ -37,6 +37,7 @@
     "server.StructureTemplateLoadMixin",
     "server.TerrainHeightMixin",
     "server.HeliumFlamingoMixin",
+    "server.RelicsLocateMixin",
     "server.CosmeticArmorSaveMixin",
     "server.LevelTickersAccessor",
     "server.BlockChangeMixin",
