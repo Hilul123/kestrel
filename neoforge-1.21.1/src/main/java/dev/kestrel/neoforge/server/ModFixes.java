@@ -2,11 +2,21 @@ package dev.kestrel.neoforge.server;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.kestrel.neoforge.KestrelCommon;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -75,6 +85,64 @@ public final class ModFixes {
         return result;
     }
 
+    // ---- Draconic Evolution: armor attribute refresh on mobs ----
+    // Every 10 ticks Draconic recomputes four attribute modifiers on every living entity. For a mob that
+    // wears no Draconic item, all four come out empty, so the refresh only removes modifiers that are not
+    // there. It still costs two Curios searches and four attribute lookups per mob. Kestrel checks the same
+    // conditions once (gear in armor slots or Curios, any Draconic modifier present) and skips the
+    // refresh only when it would change nothing. Players always get the original code.
+
+    public static volatile boolean draconicMobRefresh = true;
+    private static final ResourceLocation[] DE_IDS = {
+            ResourceLocation.fromNamespaceAndPath("draconicevolution", "walk_speed"),
+            ResourceLocation.fromNamespaceAndPath("draconicevolution", "fly_speed"),
+            ResourceLocation.fromNamespaceAndPath("draconicevolution", "step_height"),
+            ResourceLocation.fromNamespaceAndPath("draconicevolution", "aqua_speed")};
+    @SuppressWarnings("unchecked")
+    private static final Holder<Attribute>[] DE_ATTRS = new Holder[]{
+            Attributes.MOVEMENT_SPEED, Attributes.FLYING_SPEED, Attributes.STEP_HEIGHT, Attributes.SUBMERGED_MINING_SPEED};
+    private static volatile boolean deBroken;
+    private static Field deData;
+    private static Class<?> deArmor;
+    private static MethodHandle deFindItem;
+
+    /** True when the original refresh would do nothing for this entity. */
+    public static boolean draconicSkipUpdate(LivingEntity entity, Object abilities) {
+        if (!draconicMobRefresh || deBroken || entity == null || abilities == null || entity instanceof Player
+                || entity.level().isClientSide()
+                || !abilities.getClass().getName().equals("com.brandon3055.draconicevolution.handlers.ModularArmorEventHandler$ArmorAbilities")) {
+            return false;
+        }
+        try {
+            if (deData == null) {
+                Field f = abilities.getClass().getDeclaredField("data");
+                f.setAccessible(true);
+                deArmor = Class.forName("com.brandon3055.draconicevolution.items.equipment.IModularArmor", false, abilities.getClass().getClassLoader());
+                Class<?> em = Class.forName("com.brandon3055.draconicevolution.integration.equipment.EquipmentManager", false, abilities.getClass().getClassLoader());
+                deFindItem = MethodHandles.publicLookup().findStatic(em, "findItem",
+                        MethodType.methodType(ItemStack.class, Predicate.class, LivingEntity.class));
+                deData = f;
+            }
+            // walk / fly speed: only set when some Draconic item added speed data this tick
+            if (deData.get(abilities) != null) return false;
+            // step height / aqua speed: only set with Draconic armor in the chest slot or Curios (same lookup as IModularArmor.getArmor)
+            if (deArmor.isInstance(entity.getItemBySlot(EquipmentSlot.CHEST).getItem())) return false;
+            Predicate<ItemStack> isArmor = s -> deArmor.isInstance(s.getItem());
+            ItemStack curio = (ItemStack) deFindItem.invokeExact(isArmor, entity);
+            if (deArmor.isInstance(curio.getItem())) return false;
+            // with nothing to add, the refresh only removes old modifiers; skip only if there are none
+            for (int i = 0; i < DE_IDS.length; i++) {
+                AttributeInstance inst = entity.getAttribute(DE_ATTRS[i]);
+                if (inst != null && inst.hasModifier(DE_IDS[i])) return false;
+            }
+            return true;
+        } catch (Throwable e) {
+            deBroken = true;
+            KestrelCommon.LOG.warn("Kestrel: Draconic armor fix disabled, Draconic code differs from what Kestrel expects", e);
+            return false;
+        }
+    }
+
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----
     public static volatile boolean aetherSequentialCape = true;
 
@@ -117,6 +185,7 @@ public final class ModFixes {
         try {
             flamingoSlots = KestrelConfig.on(KestrelConfig.FLAMINGO_SLOTS);
             relicsLookupPerTick = KestrelConfig.on(KestrelConfig.RELICS_LOOKUP);
+            draconicMobRefresh = KestrelConfig.on(KestrelConfig.DRACONIC_MOBS);
             cosmeticAsyncSave = KestrelConfig.on(KestrelConfig.COSMETIC_ASYNC_SAVE);
             aetherSequentialCape = KestrelConfig.on(KestrelConfig.AETHER_CAPE);
         } catch (IllegalStateException notLoaded) {

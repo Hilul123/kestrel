@@ -21,6 +21,7 @@
   "kestrel.configuration.modFixes": "Mod fixes",
   "kestrel.configuration.heliumFlamingoSlotsPerTick": "Helium Flamingo: slot search once per tick",
   "kestrel.configuration.relicsLookupPerTick": "Relics: mob relic lookup once per tick",
+  "kestrel.configuration.draconicMobRefreshSkip": "Draconic: skip no-op mob armor refresh",
   "kestrel.configuration.cosmeticArmorBackgroundSave": "Cosmetic Armor: save in background",
   "kestrel.configuration.aetherCapeWithoutParallelStream": "Aether: cape check without parallel stream",
   "kestrel.configuration.clientFixes": "Client render fixes",
