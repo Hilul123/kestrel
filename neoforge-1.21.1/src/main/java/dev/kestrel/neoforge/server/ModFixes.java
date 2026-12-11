@@ -69,7 +69,10 @@ public final class ModFixes {
         }
         long tick = level.getGameTime();
         Located l = RELICS.get(entity);
-        if (l == null || l.tick != tick || l.containers != containers) {
+        if (l != null && l.tick == tick && l.containers == containers) {
+            relicsCached++;
+        } else {
+            relicsWalks++;
             // Same walk as the original with a filter that accepts everything; it tests each unique stack
             // once, in the order the results are listed, so stacks.get(i) belongs to all.get(i).
             List<ItemStack> stacks = new ArrayList<>();
@@ -124,23 +127,51 @@ public final class ModFixes {
                 deData = f;
             }
             // walk / fly speed: only set when some Draconic item added speed data this tick
-            if (deData.get(abilities) != null) return false;
+            if (deData.get(abilities) != null) {
+                draconicRun++;
+                return false;
+            }
             // step height / aqua speed: only set with Draconic armor in the chest slot or Curios (same lookup as IModularArmor.getArmor)
-            if (deArmor.isInstance(entity.getItemBySlot(EquipmentSlot.CHEST).getItem())) return false;
+            if (deArmor.isInstance(entity.getItemBySlot(EquipmentSlot.CHEST).getItem())) {
+                draconicRun++;
+                return false;
+            }
             Predicate<ItemStack> isArmor = s -> deArmor.isInstance(s.getItem());
             ItemStack curio = (ItemStack) deFindItem.invokeExact(isArmor, entity);
-            if (deArmor.isInstance(curio.getItem())) return false;
+            if (deArmor.isInstance(curio.getItem())) {
+                draconicRun++;
+                return false;
+            }
             // with nothing to add, the refresh only removes old modifiers; skip only if there are none
             for (int i = 0; i < DE_IDS.length; i++) {
                 AttributeInstance inst = entity.getAttribute(DE_ATTRS[i]);
-                if (inst != null && inst.hasModifier(DE_IDS[i])) return false;
+                if (inst != null && inst.hasModifier(DE_IDS[i])) {
+                    draconicRun++;
+                    return false;
+                }
             }
+            draconicSkipped++;
             return true;
         } catch (Throwable e) {
             deBroken = true;
             KestrelCommon.LOG.warn("Kestrel: Draconic armor fix disabled, Draconic code differs from what Kestrel expects", e);
             return false;
         }
+    }
+
+    // ---- counters for /kestrel profile (server thread only) ----
+    private static long relicsWalks, relicsCached, draconicSkipped, draconicRun;
+
+    static void resetStats() {
+        relicsWalks = relicsCached = draconicSkipped = draconicRun = 0;
+    }
+
+    static String statsLine(long ticks) {
+        double t = Math.max(1, ticks);
+        return String.format(java.util.Locale.ROOT,
+                "mod fixes: relics lookups %.1f walked / %.1f from this tick's list per tick (%s); draconic mob refresh %.1f skipped / %.1f run per tick (%s)%s",
+                relicsWalks / t, relicsCached / t, relicsLookupPerTick ? "on" : "off",
+                draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "");
     }
 
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----

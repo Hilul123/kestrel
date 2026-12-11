@@ -345,6 +345,7 @@ public final class ServerProfiler {
         WorldgenProfiler.start(chunksOnly);
         StructureLayouts.resetStats();
         StructureCaches.resetStats();
+        ModFixes.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         machinesTimed = !chunksOnly;
@@ -444,6 +445,7 @@ public final class ServerProfiler {
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
                 : "far-mob AI throttle: off");
+        report.note(ModFixes.statsLine(ticks));
 
         List<String> top, all;
         var worldgen = WorldgenProfiler.stop(newChunks).lines(30);
