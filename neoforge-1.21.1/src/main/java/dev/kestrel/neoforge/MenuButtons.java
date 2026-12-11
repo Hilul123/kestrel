@@ -26,6 +26,7 @@ final class MenuButtons {
                     .bounds(4, 4, 100, 20)
                     .tooltip(Tooltip.create(Component.literal("Change Kestrel's options (config/kestrel-common.toml) in game")))
                     .build());
+            event.addListener(restartButton(screen, 100));
         } else if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
             event.addListener(Button.builder(Component.literal("Kestrel"), b -> screen.getMinecraft().setScreen(new KestrelScreen(screen)))
                     .bounds(4, 4, 70, 20)
@@ -35,7 +36,22 @@ final class MenuButtons {
                     .bounds(4, 28, 70, 20)
                     .tooltip(Tooltip.create(Component.literal("Server TPS, chunk speed and ping; CPU, cores, memory and settings if the server runs Kestrel")))
                     .build());
+            event.addListener(restartButton(screen, 70));
         }
+    }
+
+    /** "Restart game" below the other Kestrel button(s); greyed out unless the game was started by Prism Launcher. */
+    private static Button restartButton(Screen screen, int width) {
+        int y = screen instanceof TitleScreen ? 28 : 52;
+        boolean possible = RestartGame.plan() != null;
+        Button b = Button.builder(Component.literal("Restart game"), btn -> screen.getMinecraft().setScreen(RestartGame.confirm(screen)))
+                .bounds(4, y, width, 20)
+                .tooltip(Tooltip.create(Component.literal(possible
+                        ? "Save, close and start this instance again (e.g. after replacing a mod jar)"
+                        : "Only works when the game was started by Prism Launcher")))
+                .build();
+        b.active = possible;
+        return b;
     }
 
     /** NeoForge's config editor for Kestrel's options. */
