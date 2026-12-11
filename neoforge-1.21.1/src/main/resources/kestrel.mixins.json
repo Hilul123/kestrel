@@ -39,6 +39,13 @@
     "server.HeliumFlamingoMixin",
     "server.CosmeticArmorSaveMixin",
     "server.LevelTickersAccessor",
-    "server.BlockChangeMixin"
+    "server.BlockChangeMixin",
+    "server.MobPartsMixin",
+    "server.LivingPartsMixin",
+    "server.EntityMiscPartsMixin",
+    "server.ItemMergePartsMixin",
+    "server.XpMergePartsMixin",
+    "server.PathSearchPartsMixin",
+    "server.GoalTimingMixin"
   ]
 }

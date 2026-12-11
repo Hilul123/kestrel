@@ -349,6 +349,7 @@ public final class ServerProfiler {
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         machinesTimed = !chunksOnly;
         if (machinesTimed) Factories.profileStarted(serverThread);
+        if (machinesTimed) EntityParts.start(serverThread);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -434,7 +435,10 @@ public final class ServerProfiler {
         report.note(StructureCaches.statsLine());
         if (machinesTimed) {
             machinesTimed = false;
-            for (String line : Factories.profileFinished(server, wall, ticks)) report.note(line);
+            extraLines.clear();
+            extraLines.addAll(Factories.profileFinished(server, wall, ticks));
+            extraLines.add("");
+            extraLines.addAll(EntityParts.stop(wall / 1e9, ticks));
         }
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
@@ -454,6 +458,13 @@ public final class ServerProfiler {
             all = new ArrayList<>(report.lines(0));
             all.add("");
             all.addAll(report.detailLines(60));
+            if (!extraLines.isEmpty()) {
+                all.add("");
+                all.addAll(extraLines);
+                top.add(extraLines.get(0));
+                top.add("(machine and entity breakdown: see the full report)");
+                extraLines.clear();
+            }
             if (!worldgen.isEmpty()) {
                 all.add("");
                 all.addAll(worldgen);
@@ -479,6 +490,7 @@ public final class ServerProfiler {
     }
 
     private static boolean machinesTimed;
+    private static final List<String> extraLines = new ArrayList<>();
 
     /** Writes a one-file report into its own run folder; returns the file or null. */
     static Path writeReport(String type, String name, String content) {
