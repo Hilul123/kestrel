@@ -205,6 +205,8 @@ public final class Factories {
         long changes;
         boolean idle, settled;
         final List<String> worst = new ArrayList<>();
+        final Map<String, Integer> changers = new java.util.TreeMap<>();
+        String accuracyDetail = "";
         String verdict = "";
 
         Group(ServerLevel level) {
@@ -416,6 +418,8 @@ public final class Factories {
             keys.addAll(s1.keySet());
             keys.addAll(s2.keySet());
             double err = 0, actualMove = 0, predictedMove = 0, firstMove = 0, items = 0, energy = 0;
+            // per kind (items, fluids, energy): error, actual and predicted movement; FE and item counts don't mix
+            double[][] kind = new double[3][3];
             List<double[]> misses = new ArrayList<>();
             List<String> missKeys = new ArrayList<>();
             for (String k : keys) {
@@ -423,9 +427,16 @@ public final class Factories {
                 double pred = Math.max(0, v1 + (v1 - v0));
                 Double cap = g.caps.get(k);
                 if (cap != null && cap > 0) pred = Math.min(cap, pred);
-                err += Math.abs(pred - v2);
+                int kd = k.contains("|i|") ? 0 : k.contains("|f|") ? 1 : 2;
+                double miss = Math.abs(pred - v2);
+                // Energy buffers of powered machines wobble just below full; under 1% of the buffer is noise, not a wrong rate.
+                if (kd == 2 && cap != null && cap > 0 && miss <= cap * 0.01) miss = 0;
+                kind[kd][0] += miss;
+                kind[kd][1] += Math.abs(v2 - v1);
+                kind[kd][2] += Math.abs(pred - v1);
+                err += miss;
                 firstMove += Math.abs(v1 - v0);
-                if (Math.abs(pred - v2) > 0) {
+                if (miss > 0) {
                     misses.add(new double[]{Math.abs(pred - v2), v0, v1, v2, pred});
                     missKeys.add(k);
                 }
@@ -436,7 +447,17 @@ public final class Factories {
             }
             double denom = Math.max(actualMove, predictedMove);
             g.idle = denom == 0;
-            g.accuracy = g.idle ? 100 : Math.max(0, 100 * (1 - err / denom));
+            g.accuracy = 100;
+            String[] names = {"items", "fluids", "energy"};
+            StringBuilder perKind = new StringBuilder();
+            for (int kd = 0; kd < 3; kd++) {
+                double d = Math.max(kind[kd][1], kind[kd][2]);
+                if (d == 0 && kind[kd][0] == 0) continue;
+                double acc = d == 0 ? 0 : Math.max(0, 100 * (1 - kind[kd][0] / d));
+                g.accuracy = Math.min(g.accuracy, acc);
+                perKind.append(perKind.length() == 0 ? "" : ", ").append(names[kd]).append(' ').append(Math.round(acc)).append('%');
+            }
+            g.accuracyDetail = perKind.toString();
             g.settled = actualMove == 0 && firstMove > 0;
             Integer[] order = new Integer[misses.size()];
             for (int i = 0; i < order.length; i++) order[i] = i;
@@ -455,10 +476,19 @@ public final class Factories {
             totalCost += g.costMsPerS;
 
             Long2LongOpenHashMap bc = blockChanges.get(g.level);
-            if (bc != null) for (BlockPos p : g.members) g.changes += bc.get(p.asLong());
+            if (bc != null)
+                for (BlockPos p : g.members) {
+                    long c = bc.get(p.asLong());
+                    if (c == 0) continue;
+                    g.changes += c;
+                    BlockEntity be = g.level.getBlockEntity(p);
+                    var key = be == null ? null : BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
+                    g.changers.merge(key == null ? "?" : key.toString(), 1, Integer::sum);
+                }
 
             if (g.touchesPlayers) g.verdict = "no: connected to machines inside a player's range";
-            else if (g.changes > 0) g.verdict = "no: its machines change blocks in the world (" + g.changes + " times; breaker, placer, quarry, farm)";
+            else if (g.changes > 0) g.verdict = "no: " + g.changers + " change blocks in the world (" + g.changes
+                    + " times); keep those apart from the rest (not touching) to check the rest";
             else if (g.tooBig) g.verdict = "unsure: too big to read completely (huge storage or > " + MAX_GROUP + " blocks)";
             else if (g.settled) g.verdict = "maybe: it changed in the first half, then stopped (still starting up, or something filled up/ran out); run again";
             else if (g.accuracy >= 95) g.verdict = g.idle ? "yes (idle: nothing moved)" : "yes";
@@ -493,9 +523,10 @@ public final class Factories {
             StringBuilder types = new StringBuilder();
             for (int i = 0; i < Math.min(4, tc.size()); i++)
                 types.append(i == 0 ? "" : ", ").append(tc.get(i).getValue()).append("x ").append(tc.get(i).getKey());
-            full.append(String.format(Locale.ROOT, "%s %d %d %d: %d blocks (%d ticking) | %.2f ms/s | accuracy %.0f%% | %.0f items/min, %.0f FE/t moved | %s%n    %s%n",
+            full.append(String.format(Locale.ROOT, "%s %d %d %d: %d blocks (%d ticking) | %.2f ms/s | accuracy %.0f%%%s | %.0f items/min, %.0f FE/t moved | %s%n    %s%n",
                     g.level.dimension().location(), first.getX(), first.getY(), first.getZ(), g.members.size(), g.ticking,
-                    g.costMsPerS, g.accuracy, g.itemsPerMin, g.energyPerTick, g.verdict, types));
+                    g.costMsPerS, g.accuracy, g.accuracyDetail.isEmpty() ? "" : " (" + g.accuracyDetail + ")",
+                    g.itemsPerMin, g.energyPerTick, g.verdict, types));
             for (String w : g.worst) full.append("    off: ").append(w).append('\n');
         }
         if (small > 0)
