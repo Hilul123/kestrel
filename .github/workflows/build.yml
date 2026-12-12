@@ -25,12 +25,23 @@ jobs:
           grep -q 'META-INF/neoforge.mods.toml' contents.txt
           grep -q 'dev/kestrel/neoforge/KestrelMod.class' contents.txt
           grep -q 'dev/kestrel/core/pipeline/HotLoadPipeline.class' contents.txt
-          echo "Jar OK: $jar"
+          grep -q 'META-INF/jarjar/.*lithium.*\.jar' contents.txt
+          echo "Jar OK (with Lithium bundled): $jar"
+      - name: Build variant without bundled Lithium
+        run: ./gradlew :neoforge-1.21.1:jar -Pkestrel.bundleLithium=false --stacktrace
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
         with:
           name: kestrel-neoforge-1.21.1
-          path: neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-*.jar
+          path: |
+            neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-*.jar
+            !neoforge-1.21.1/build/libs/*-nolithium.jar
+          if-no-files-found: error
+      - name: Upload mod jar without Lithium
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-neoforge-1.21.1-nolithium
+          path: neoforge-1.21.1/build/libs/*-nolithium.jar
           if-no-files-found: error
       - name: Upload kestrel-inspect
         uses: actions/upload-artifact@v4
