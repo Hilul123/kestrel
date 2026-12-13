@@ -212,12 +212,109 @@ public final class ModFixes {
         }
     }
 
+    // ---- XyCraft: idle level systems ----
+    // LevelSystemBase.tick(event, header, hook) runs for every system, level and tick: attachment lookup, a
+    // dimension name string for the profiler, then the hook. Kestrel skips the call when it can't do anything:
+    // - client levels (XyCraft returns at once there),
+    // - "pre" for systems that don't override preTick (the hook is empty),
+    // - "post" for systems that don't override postTick at all, or that use ServerBlockTickSystem's postTick
+    //   without overriding tickSystem and have no tracked positions in this level (the loop has nothing to visit).
+
+    public static volatile boolean xycraftSkipIdle = true;
+    public static long xycraftSkipped, xycraftRun;
+    private static final java.util.Map<Class<?>, int[]> XY_KIND = new java.util.concurrent.ConcurrentHashMap<>();
+    private static java.lang.invoke.MethodHandle xyGetData, xyChunkMap;
+    private static boolean xyBroken;
+    private static final int PRE_EMPTY = 1, POST_EMPTY = 2, POST_BLOCK_LOOP = 4;
+
+    public static boolean xycraftSkip(Object system, net.neoforged.neoforge.event.tick.LevelTickEvent event, String header) {
+        if (!xycraftSkipIdle || xyBroken) return false;
+        try {
+            var level = event.getLevel();
+            if (level.isClientSide()) {
+                xycraftSkipped++;
+                return true;
+            }
+            int kind = XY_KIND.computeIfAbsent(system.getClass(), ModFixes::xyKind)[0];
+            boolean pre = header.endsWith(".pre");
+            if (pre) {
+                if ((kind & PRE_EMPTY) != 0) {
+                    xycraftSkipped++;
+                    return true;
+                }
+            } else if ((kind & POST_EMPTY) != 0) {
+                xycraftSkipped++;
+                return true;
+            } else if ((kind & POST_BLOCK_LOOP) != 0) {
+                Object data = xyGetData.invoke(system, level);
+                Object map = data == null ? null : xyChunkMap.invoke(data);
+                if (map instanceof java.util.Map<?, ?> m && m.isEmpty()) {
+                    xycraftSkipped++;
+                    return true;
+                }
+            }
+            xycraftRun++;
+            return false;
+        } catch (Throwable t) {
+            xyBroken = true;
+            KestrelCommon.LOG.warn("Kestrel: XyCraft idle-system skip switched itself off", t);
+            return false;
+        }
+    }
+
+    private static int[] xyKind(Class<?> c) {
+        try {
+            ClassLoader cl = c.getClassLoader();
+            Class<?> base = Class.forName("tv.soaryn.xycraft.core.content.systems.LevelSystemBase", false, cl);
+            Class<?> blockSys = Class.forName("tv.soaryn.xycraft.core.content.systems.ServerBlockTickSystem", false, cl);
+            Class<?> dataType = Class.forName("tv.soaryn.xycraft.core.content.systems.ISystemData", false, cl);
+            Class<?> ev = net.neoforged.neoforge.event.tick.LevelTickEvent.class;
+            if (xyGetData == null) {
+                var lookup = java.lang.invoke.MethodHandles.publicLookup();
+                xyGetData = lookup.unreflect(base.getMethod("getData", net.minecraft.world.level.Level.class));
+                Class<?> att = Class.forName("tv.soaryn.xycraft.core.content.systems.BlockTickSystemLevelAttachment", false, cl);
+                xyChunkMap = lookup.unreflectGetter(att.getField("ChunkMap"));
+            }
+            int kind = 0;
+            if (declaringOf(c, "preTick", ev, dataType) == base) kind |= PRE_EMPTY;
+            Class<?> post = declaringOf(c, "postTick", ev, dataType);
+            if (post == base) kind |= POST_EMPTY;
+            else if (post == blockSys && blockSys.isAssignableFrom(c)) {
+                // ServerBlockTickSystem.postTick: only skippable if tickSystem is still the empty base hook
+                Class<?> ts = declaringOf(c, "tickSystem", net.minecraft.server.level.ServerLevel.class,
+                        Class.forName("tv.soaryn.xycraft.core.content.systems.BlockTickSystemLevelAttachment", false, cl), long.class);
+                if (ts == blockSys) kind |= POST_BLOCK_LOOP;
+            }
+            return new int[]{kind};
+        } catch (Throwable t) {
+            return new int[]{0}; // unknown shape: never skip
+        }
+    }
+
+    /** The class that declares the most specific (non-bridge-aware) version of a method, or null. */
+    private static Class<?> declaringOf(Class<?> c, String name, Class<?>... params) {
+        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
+            for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                if (!m.getName().equals(name) || m.getParameterCount() != params.length) continue;
+                Class<?>[] p = m.getParameterTypes();
+                boolean ok = true;
+                for (int i = 0; i < p.length; i++) {
+                    // a subclass override may narrow the data type; any matching arity + compatible types counts
+                    if (!(p[i] == params[i] || params[i].isAssignableFrom(p[i]))) { ok = false; break; }
+                }
+                if (ok) return k;
+            }
+        }
+        return null;
+    }
+
     // ---- counters for /kestrel profile (server thread only) ----
     private static long relicsWalks, relicsCached, draconicSkipped, draconicRun;
 
     static void resetStats() {
         relicsWalks = relicsCached = draconicSkipped = draconicRun = poiSkipped = 0;
         tfCacheHits = tfCacheMisses = 0;
+        xycraftSkipped = xycraftRun = 0;
     }
 
     static String statsLine(long ticks) {
@@ -228,7 +325,9 @@ public final class ModFixes {
                 draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "")
                 + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads avoided %d", poiSkipped)
                 + String.format(java.util.Locale.ROOT, "; twilight forest spawn checks %.0f/s answered from cache, %.0f/s looked up (%s)",
-                tfCacheHits / t * 20, tfCacheMisses / t * 20, tfSpawnCache && !tfBroken ? "on" : "off");
+                tfCacheHits / t * 20, tfCacheMisses / t * 20, tfSpawnCache && !tfBroken ? "on" : "off")
+                + String.format(java.util.Locale.ROOT, "; xycraft idle system calls %.0f/s skipped, %.0f/s run (%s)",
+                xycraftSkipped / t * 20, xycraftRun / t * 20, xycraftSkipIdle && !xyBroken ? "on" : "off");
     }
 
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----
@@ -276,6 +375,7 @@ public final class ModFixes {
             draconicMobRefresh = KestrelConfig.on(KestrelConfig.DRACONIC_MOBS);
             utilitarianLoadedOnly = KestrelConfig.on(KestrelConfig.UTILITARIAN_POI);
             tfSpawnCache = KestrelConfig.on(KestrelConfig.TF_SPAWN_CACHE);
+            xycraftSkipIdle = KestrelConfig.on(KestrelConfig.XYCRAFT_IDLE);
             cosmeticAsyncSave = KestrelConfig.on(KestrelConfig.COSMETIC_ASYNC_SAVE);
             aetherSequentialCape = KestrelConfig.on(KestrelConfig.AETHER_CAPE);
         } catch (IllegalStateException notLoaded) {

@@ -36,6 +36,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue DRACONIC_MOBS;
     public static final ModConfigSpec.BooleanValue UTILITARIAN_POI;
     public static final ModConfigSpec.BooleanValue TF_SPAWN_CACHE;
+    public static final ModConfigSpec.BooleanValue XYCRAFT_IDLE;
     public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
     public static final ModConfigSpec.BooleanValue AETHER_CAPE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
@@ -115,6 +116,9 @@ public final class KestrelConfig {
         TF_SPAWN_CACHE = b.comment("Twilight Forest: remember per chunk whether it has a TF landmark, so the spawn check (thousands of",
                         "times per second) doesn't look up the chunk's structures each time. Same spawns as before.")
                 .define("twilightSpawnCache", true);
+        XYCRAFT_IDLE = b.comment("XyCraft: its 27 machine systems run before and after every level tick in every dimension. Kestrel",
+                        "skips the calls that can't do anything (empty hook, or no machines of that kind in the level).")
+                .define("xycraftSkipIdleSystems", true);
         COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
                         "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
                 .define("cosmeticArmorBackgroundSave", true);
