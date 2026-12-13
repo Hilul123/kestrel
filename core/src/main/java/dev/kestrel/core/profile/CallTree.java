@@ -97,6 +97,33 @@ public final class CallTree {
         enterAt(System.nanoTime(), path);
     }
 
+    /**
+     * Like {@link #enter(String...)} with the path (event, mod, listener), but remembers the resolved node in
+     * {@code cache} (a 3-element array owned by one caller) so repeated calls from the same place skip the lookups.
+     */
+    public void enter3(Object[] cache, String event, String mod, String label) {
+        long now = System.nanoTime();
+        if (frames >= MAX_FRAMES) {
+            overflow++;
+            return;
+        }
+        Node before = current;
+        Node n;
+        if (cache[0] == before && event.equals(cache[2])) {
+            n = (Node) cache[1];
+        } else {
+            n = before.child(event).child(mod).child(label);
+            cache[0] = before;
+            cache[1] = n;
+            cache[2] = event;
+        }
+        frameStart[frames] = before;
+        frameLeaf[frames] = n;
+        frameTime[frames] = now;
+        frames++;
+        current = n;
+    }
+
     public void exit() {
         exitAt(System.nanoTime());
     }

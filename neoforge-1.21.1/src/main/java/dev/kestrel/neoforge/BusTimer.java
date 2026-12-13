@@ -59,6 +59,7 @@ public final class BusTimer {
     public static synchronized Map<EventListener, EventListener> wrap(IEventBus bus, Thread thread, Function<String, Meter> meters,
             CallTree tree) {
         if (busy) return null;
+        long t0 = System.nanoTime();
         Map<String, String> moduleToMod = moduleToMod();
         Map<EventListener, Class<?>> eventTypes = eventTypes(bus);
         Map<EventListener, EventListener> swaps = ListenerGuard.replace(bus, (owner, l) -> {
@@ -68,14 +69,18 @@ public final class BusTimer {
             String id = modOf(c, moduleToMod);
             if (id == null || id.equals(KestrelCommon.MODID)) return null;
             Meter meter = meters.apply(id);
-            String label = tree == null ? null : label(owner, l, eventTypes.get(l));
+            // the readable name needs reflection on the owner class: only for listeners that really run, on first call
+            String[] label = new String[1];
+            Object[] node = new Object[3];
+            Class<?> eventType = tree == null ? null : eventTypes.get(l);
             return WrappingListener.wrap(l, (inner, event) -> {
                 if (Thread.currentThread() != thread) {
                     inner.invoke(event);
                     return;
                 }
+                if (tree != null && label[0] == null) label[0] = label(owner, l, eventType);
                 long start = meter.start();
-                if (tree != null) tree.enter(eventName(event), id, label);
+                if (tree != null) tree.enter3(node, eventName(event), id, label[0]);
                 try {
                     inner.invoke(event);
                 } finally {
@@ -85,6 +90,7 @@ public final class BusTimer {
             });
         });
         busy = true;
+        KestrelCommon.LOG.info("Kestrel: timing {} event listeners (set up in {} ms)", swaps.size(), (System.nanoTime() - t0) / 1_000_000);
         Map<EventListener, EventListener> back = new IdentityHashMap<>();
         swaps.forEach((original, timed) -> back.put(timed, original));
         return back;
