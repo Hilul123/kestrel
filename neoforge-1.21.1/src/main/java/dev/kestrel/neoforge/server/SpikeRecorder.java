@@ -28,7 +28,7 @@ import java.util.*;
 public final class SpikeRecorder {
     private SpikeRecorder() {}
 
-    private static final int KEEP = 40, MAX_SAMPLES = 60;
+    private static final int KEEP = 40, KEEP_WORST = 10, MAX_SAMPLES = 60;
 
     // written by the server thread, read by the watcher
     private static volatile long tickStart; // 0 = between ticks
@@ -39,9 +39,12 @@ public final class SpikeRecorder {
     private static final Object LOCK = new Object();
     private static long samplesTick = -1;
     private static List<StackTraceElement[]> samples = new ArrayList<>();
+    private static int stride = 1, seen;
 
     private static long gcAtStart;
     private static final Deque<Spike> SPIKES = new ArrayDeque<>();
+    /** The worst spikes since the last clear, so a rare big one isn't pushed out by many small ones. */
+    private static final List<Spike> WORST = new ArrayList<>();
     private static long spikeCount, normalTicks;
     private static double worstMs;
     private static String since = "";
@@ -74,6 +77,7 @@ public final class SpikeRecorder {
         reloadConfig();
         synchronized (SPIKES) {
             SPIKES.clear();
+            WORST.clear();
             spikeCount = normalTicks = 0;
             worstMs = 0;
             since = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
@@ -122,9 +126,15 @@ public final class SpikeRecorder {
         synchronized (SPIKES) {
             spikeCount++;
             worstMs = Math.max(worstMs, ms);
-            SPIKES.addLast(new Spike(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), ms, gc,
-                    taken == null ? List.of() : taken));
+            Spike spike = new Spike(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), ms, gc,
+                    taken == null ? List.of() : taken);
+            SPIKES.addLast(spike);
             while (SPIKES.size() > KEEP) SPIKES.removeFirst();
+            if (WORST.size() < KEEP_WORST || ms > WORST.get(WORST.size() - 1).ms()) {
+                WORST.add(spike);
+                WORST.sort((a, b) -> Double.compare(b.ms(), a.ms()));
+                while (WORST.size() > KEEP_WORST) WORST.remove(WORST.size() - 1);
+            }
         }
     }
 
@@ -141,14 +151,28 @@ public final class SpikeRecorder {
             if (start == 0 || t == null || !enabled) continue;
             if ((System.nanoTime() - start) / 1_000_000L < thresholdMs / 2) continue;
             long id = tickId;
-            StackTraceElement[] stack = t.getStackTrace();
-            if (tickStart != start) continue; // the tick ended meanwhile
+            // long spikes: when the sample list is full, keep every other sample and sample half as often,
+            // so a 900 ms tick is covered from start to end and costs no more than a short one
             synchronized (LOCK) {
                 if (samplesTick != id) {
                     samplesTick = id;
                     samples = new ArrayList<>();
+                    stride = 1;
+                    seen = 0;
                 }
-                if (samples.size() < MAX_SAMPLES) samples.add(stack);
+                if (seen++ % stride != 0) continue;
+            }
+            StackTraceElement[] stack = t.getStackTrace();
+            if (tickStart != start) continue; // the tick ended meanwhile
+            synchronized (LOCK) {
+                if (samplesTick != id) continue;
+                samples.add(stack);
+                if (samples.size() >= MAX_SAMPLES) {
+                    List<StackTraceElement[]> half = new ArrayList<>(MAX_SAMPLES);
+                    for (int i = 0; i < samples.size(); i += 2) half.add(samples.get(i));
+                    samples = half;
+                    stride *= 2;
+                }
             }
         }
     }
@@ -223,6 +247,30 @@ public final class SpikeRecorder {
         return "other";
     }
 
+    private static final Set<String> CHUNK_GETTERS = Set.of("getChunk", "getChunkNow", "getChunkFuture", "getChunkBlocking",
+            "getBlockState", "getFluidState", "getBlockEntity", "getHeight", "hasChunk", "hasChunkAt", "isLoaded",
+            "getChunkAt", "getBiome", "getNoiseBiome", "getUncachedNoiseBiome", "getBrightness", "getRawBrightness",
+            "getLightEmission", "getMaxLocalRawBrightness", "isEmptyBlock", "getChunkForCollisions", "getBlockStateIfLoaded");
+
+    /**
+     * Who asked for a chunk the server thread then had to wait for: the innermost mod (or "vanilla") with the
+     * vanilla step around it, and the first frame above the chunk lookups.
+     */
+    static String chunkWaitCaller(StackTraceElement[] stack) {
+        String who = label(stack)[0];
+        int last = -1;
+        for (int i = 0; i < stack.length; i++) {
+            String c = stack[i].getClassName();
+            if (c.startsWith("java.") || c.startsWith("jdk.") || c.startsWith("dev.kestrel.")
+                    || c.endsWith("ChunkWaitMixin") || CHUNK_GETTERS.contains(stack[i].getMethodName())
+                    || stack[i].getMethodName().contains("mixinextras$bridge") || c.contains("BlockableEventLoop")
+                    || c.contains("ServerChunkCache")) last = i;
+            else if (last >= 0) break;
+        }
+        int at = Math.min(last + 1, stack.length - 1);
+        return at < 0 ? who : who + " at " + shortName(stack[at]);
+    }
+
     /** "mod / part" for one sample, plus the innermost frame of that mod (or the top frame). */
     private static String[] label(StackTraceElement[] stack) {
         String mod = null;
@@ -281,6 +329,7 @@ public final class SpikeRecorder {
                         .then(Commands.literal("clear").executes(ctx -> {
                             synchronized (SPIKES) {
                                 SPIKES.clear();
+                                WORST.clear();
                                 spikeCount = normalTicks = 0;
                                 worstMs = 0;
                                 since = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
@@ -337,10 +386,40 @@ public final class SpikeRecorder {
         return b.toString();
     }
 
+    private static void appendSpike(StringBuilder b, Spike s) {
+        b.append(spikeLine(s)).append('\n');
+        if (s.samples.isEmpty()) {
+            b.append('\n');
+            return;
+        }
+        // the most common stacks, trimmed (two for long spikes, which often have more than one cause)
+        Map<String, Integer> stacks = new HashMap<>();
+        Map<String, StackTraceElement[]> byKey = new HashMap<>();
+        for (StackTraceElement[] st : s.samples) {
+            StringBuilder k = new StringBuilder();
+            for (int i = 0; i < Math.min(12, st.length); i++) k.append(st[i]).append('|');
+            stacks.merge(k.toString(), 1, Integer::sum);
+            byKey.putIfAbsent(k.toString(), st);
+        }
+        int shown = 0;
+        for (var best : top(stacks, s.ms() >= 200 ? 2 : 1)) {
+            if (shown++ > 0 && best.getValue() < 2) break;
+            StackTraceElement[] st = byKey.get(best.getKey());
+            b.append(String.format(Locale.ROOT, "    %s stack (%d of %d samples):%n", shown == 1 ? "most common" : "next",
+                    best.getValue(), s.samples.size()));
+            for (int i = 0; i < Math.min(30, st.length); i++) {
+                String mod = modOf(st[i]);
+                b.append("      ").append(st[i]).append(mod != null ? "  [" + mod + "]" : "").append('\n');
+            }
+        }
+        b.append('\n');
+    }
+
     private static int report(CommandSourceStack source) {
-        List<Spike> list;
+        List<Spike> list, worst;
         synchronized (SPIKES) {
             list = new ArrayList<>(SPIKES);
+            worst = new ArrayList<>(WORST);
         }
         StringBuilder b = new StringBuilder();
         b.append(String.format(Locale.ROOT, "Kestrel lag spikes: last %d ticks over %d ms (since %s, %d in total; samples every %d ms once a tick passes %d ms)%n",
@@ -352,28 +431,12 @@ public final class SpikeRecorder {
         b.append("Code most often running (all spikes):\n");
         for (var e : top(frames, 15)) b.append(String.format(Locale.ROOT, "  %4d  %s%n", e.getValue(), e.getKey()));
         b.append('\n');
-        for (Spike s : list) {
-            b.append(spikeLine(s)).append('\n');
-            if (s.samples.isEmpty()) continue;
-            // most common stack, trimmed
-            Map<String, Integer> stacks = new HashMap<>();
-            Map<String, StackTraceElement[]> byKey = new HashMap<>();
-            for (StackTraceElement[] st : s.samples) {
-                StringBuilder k = new StringBuilder();
-                for (int i = 0; i < Math.min(12, st.length); i++) k.append(st[i]).append('|');
-                stacks.merge(k.toString(), 1, Integer::sum);
-                byKey.putIfAbsent(k.toString(), st);
-            }
-            var best = top(stacks, 1).get(0);
-            StackTraceElement[] st = byKey.get(best.getKey());
-            b.append(String.format(Locale.ROOT, "    most common stack (%d of %d samples):%n", best.getValue(), s.samples.size()));
-            for (int i = 0; i < Math.min(30, st.length); i++) {
-                String mod = modOf(st[i]);
-                b.append("      ").append(st[i]).append(mod != null ? "  [" + mod + "]" : "").append('\n');
-            }
-            b.append('\n');
-        }
+        b.append("=== Worst spikes since ").append(since).append(" ===\n\n");
+        for (Spike s : worst) appendSpike(b, s);
+        b.append("=== Last spikes ===\n\n");
+        for (Spike s : list) if (!worst.contains(s)) appendSpike(b, s);
         Path file = ServerProfiler.writeReport("spikes", "spikes.txt", b.toString());
+
         if (file == null) {
             source.sendFailure(Component.literal("Kestrel: couldn't write the spike report (see log)."));
             return 0;

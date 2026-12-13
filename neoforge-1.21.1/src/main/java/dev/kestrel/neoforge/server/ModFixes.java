@@ -165,7 +165,7 @@ public final class ModFixes {
     // loaded area, far from every player, so nobody could hear the sound anyway. Kestrel skips them.
 
     public static volatile boolean utilitarianLoadedOnly = true;
-    static long poiSkipped;
+    public static long poiSkipped;
 
     public static boolean skipUnloadedPoi(ServerLevel level, long section) {
         if (!utilitarianLoadedOnly || level == null) return false;
@@ -188,7 +188,7 @@ public final class ModFixes {
                 "mod fixes: relics lookups %.1f walked / %.1f from this tick's list per tick (%s); draconic mob refresh %.1f skipped / %.1f run per tick (%s)%s",
                 relicsWalks / t, relicsCached / t, relicsLookupPerTick ? "on" : "off",
                 draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "")
-                + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads skipped %d", poiSkipped);
+                + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads avoided %d", poiSkipped);
     }
 
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----

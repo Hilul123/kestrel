@@ -123,19 +123,28 @@ public final class ServerProfiler {
     private static long gcCountStart, gcMillisStart;
 
     public static void chunkWaitStart() {
+        if (Thread.currentThread() != serverThread) return;
         if (chunkWaitDepth++ == 0) chunkWaitStart = System.nanoTime();
     }
 
     public static void chunkWaitEnd() {
-        if (chunkWaitDepth == 0) return;
+        if (chunkWaitDepth == 0 || Thread.currentThread() != serverThread) return;
         if (--chunkWaitDepth > 0) return;
         long took = System.nanoTime() - chunkWaitStart;
         if (took > 1_000_000L) {
             chunkWaits++;
             chunkWaitNanos += took;
             chunkWaitWorst = Math.max(chunkWaitWorst, took);
+            // only waits over 1 ms get here (a few per second while flying), so a stack walk is cheap enough
+            String caller = SpikeRecorder.chunkWaitCaller(Thread.currentThread().getStackTrace());
+            chunkWaitBy.computeIfAbsent(caller, k -> new long[2]);
+            long[] c = chunkWaitBy.get(caller);
+            c[0]++;
+            c[1] += took;
         }
     }
+
+    private static final Map<String, long[]> chunkWaitBy = new HashMap<>();
 
     static long[] gcTotals() {
         long count = 0, millis = 0;
@@ -340,6 +349,7 @@ public final class ServerProfiler {
         lite = chunksOnly;
         chunkWaitDepth = 0;
         chunkWaits = chunkWaitNanos = chunkWaitWorst = 0;
+        chunkWaitBy.clear();
         long[] gc = gcTotals();
         gcCountStart = gc[0];
         gcMillisStart = gc[1];
@@ -427,6 +437,13 @@ public final class ServerProfiler {
                 (double) nearestSum / nearSamples, nearestMin));
         report.note(String.format(java.util.Locale.ROOT, "server thread waiting for unready chunks: %d waits, %.0f ms total, worst %.1f ms",
                 chunkWaits, chunkWaitNanos / 1e6, chunkWaitWorst / 1e6));
+        if (!chunkWaitBy.isEmpty()) {
+            StringBuilder w = new StringBuilder("  who asked for those chunks (by wait time):");
+            chunkWaitBy.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue()[1], a.getValue()[1])).limit(8)
+                    .forEach(e -> w.append(String.format(java.util.Locale.ROOT, "%n      %6.0f ms  %4d waits  %s",
+                            e.getValue()[1] / 1e6, e.getValue()[0], e.getKey())));
+            report.note(w.toString());
+        }
         long[] gcEnd = gcTotals();
         report.note(String.format(java.util.Locale.ROOT, "garbage collection pauses (whole game): %d, %d ms total",
                 gcEnd[0] - gcCountStart, gcEnd[1] - gcMillisStart));
