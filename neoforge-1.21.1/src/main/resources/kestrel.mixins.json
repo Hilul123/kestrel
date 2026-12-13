@@ -7,6 +7,7 @@
   "client": [
     "jei.ListElementInfoMixin",
     "jei.ElementSearchMixin",
+    "jei.JeiStarterMixin",
     "client.ArsSkyTextureMixin",
     "client.ArsSkyBlockMixin",
     "client.ReliquifiedGoggleFogMixin",

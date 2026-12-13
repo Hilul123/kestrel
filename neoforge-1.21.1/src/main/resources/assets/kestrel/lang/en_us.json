@@ -23,6 +23,7 @@
   "kestrel.configuration.relicsLookupPerTick": "Relics: mob relic lookup once per tick",
   "kestrel.configuration.draconicMobRefreshSkip": "Draconic: skip no-op mob armor refresh",
   "kestrel.configuration.utilitarianMufflerLoadedChunksOnly": "Utilitarian: muffler search in loaded chunks only",
+  "kestrel.configuration.jeiBackgroundStart": "JEI: load in the background after joining (experimental)",
   "kestrel.configuration.twilightSpawnCache": "Twilight Forest: remember landmark-free chunks for spawning",
   "kestrel.configuration.cosmeticArmorBackgroundSave": "Cosmetic Armor: save in background",
   "kestrel.configuration.aetherCapeWithoutParallelStream": "Aether: cape check without parallel stream",

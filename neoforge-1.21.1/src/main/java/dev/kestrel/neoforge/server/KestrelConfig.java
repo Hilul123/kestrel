@@ -39,6 +39,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
     public static final ModConfigSpec.BooleanValue AETHER_CAPE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
+    public static final ModConfigSpec.BooleanValue JEI_BACKGROUND;
     public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
     public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
@@ -178,6 +179,10 @@ public final class KestrelConfig {
                 .define("mahouEntityListPerFrame", true);
         MFFS_GLITCH = b.comment("MFFS: skip the full-screen projector glitch pass while nothing glitchy is on screen.")
                 .define("mffsGlitchOnlyWhenUsed", true);
+        JEI_BACKGROUND = b.comment("EXPERIMENTAL: start JEI on a background thread after joining, so the game doesn't freeze for",
+                        "the ~45 s JEI needs in ATM10. JEI appears when it's ready. If a mod's JEI plugin errors or JEI looks",
+                        "wrong, turn this off again.")
+                .define("jeiBackgroundStart", false);
         b.pop();
         SPEC = b.build();
     }

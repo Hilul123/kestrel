@@ -36,6 +36,7 @@ public final class ServerFixes {
         ChunkEdges.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.on(KestrelConfig.ARS_SKY);
+            dev.kestrel.neoforge.jei.JeiBackgroundStart.enabled = KestrelConfig.on(KestrelConfig.JEI_BACKGROUND);
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);
             dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.on(KestrelConfig.MAHOU_ENTITIES);
             dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.on(KestrelConfig.MFFS_GLITCH);
