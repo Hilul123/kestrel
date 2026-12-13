@@ -123,21 +123,30 @@ public final class ServerProfiler {
     private static long gcCountStart, gcMillisStart;
 
     public static void chunkWaitStart() {
+        if (Thread.currentThread() != serverThread) return;
         if (chunkWaitDepth++ == 0) chunkWaitStart = System.nanoTime();
     }
 
     public static void chunkWaitEnd() {
-        if (chunkWaitDepth == 0) return;
+        if (chunkWaitDepth == 0 || Thread.currentThread() != serverThread) return;
         if (--chunkWaitDepth > 0) return;
         long took = System.nanoTime() - chunkWaitStart;
         if (took > 1_000_000L) {
             chunkWaits++;
             chunkWaitNanos += took;
             chunkWaitWorst = Math.max(chunkWaitWorst, took);
+            // only waits over 1 ms get here (a few per second while flying), so a stack walk is cheap enough
+            String caller = SpikeRecorder.chunkWaitCaller(Thread.currentThread().getStackTrace());
+            chunkWaitBy.computeIfAbsent(caller, k -> new long[2]);
+            long[] c = chunkWaitBy.get(caller);
+            c[0]++;
+            c[1] += took;
         }
     }
 
-    private static long[] gcTotals() {
+    private static final Map<String, long[]> chunkWaitBy = new HashMap<>();
+
+    static long[] gcTotals() {
         long count = 0, millis = 0;
         for (var gc : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
             // ZGC "... Cycles" and G1 "Concurrent GC" run beside the game: only count what stops it.
@@ -177,6 +186,7 @@ public final class ServerProfiler {
     public static void blockEntityEnd(String type) {
         long own = pop();
         if (own < 0) return;
+        if (type == null) type = "?";
         Stat stat = blockEntityTypes.computeIfAbsent(type, t -> {
             int colon = t.indexOf(':');
             return new Stat(colon > 0 ? t.substring(0, colon) : "minecraft");
@@ -339,14 +349,23 @@ public final class ServerProfiler {
         lite = chunksOnly;
         chunkWaitDepth = 0;
         chunkWaits = chunkWaitNanos = chunkWaitWorst = 0;
+        chunkWaitBy.clear();
         long[] gc = gcTotals();
         gcCountStart = gc[0];
         gcMillisStart = gc[1];
         WorldgenProfiler.start(chunksOnly);
         StructureLayouts.resetStats();
         StructureCaches.resetStats();
+        ModFixes.resetStats();
+        ChunkPrediction.resetStats();
+        FrameGuard.resetStats();
+        ChunkSaving.resetStats();
+        ChunkEdges.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
+        machinesTimed = !chunksOnly;
+        if (machinesTimed) Factories.profileStarted(serverThread);
+        if (machinesTimed) EntityParts.start(serverThread);
         ticks = 0;
         tickNanos = 0;
         tickStart = 0;
@@ -419,6 +438,13 @@ public final class ServerProfiler {
                 (double) nearestSum / nearSamples, nearestMin));
         report.note(String.format(java.util.Locale.ROOT, "server thread waiting for unready chunks: %d waits, %.0f ms total, worst %.1f ms",
                 chunkWaits, chunkWaitNanos / 1e6, chunkWaitWorst / 1e6));
+        if (!chunkWaitBy.isEmpty()) {
+            StringBuilder w = new StringBuilder("  who asked for those chunks (by wait time):");
+            chunkWaitBy.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue()[1], a.getValue()[1])).limit(8)
+                    .forEach(e -> w.append(String.format(java.util.Locale.ROOT, "%n      %6.0f ms  %4d waits  %s",
+                            e.getValue()[1] / 1e6, e.getValue()[0], e.getKey())));
+            report.note(w.toString());
+        }
         long[] gcEnd = gcTotals();
         report.note(String.format(java.util.Locale.ROOT, "garbage collection pauses (whole game): %d, %d ms total",
                 gcEnd[0] - gcCountStart, gcEnd[1] - gcMillisStart));
@@ -430,10 +456,23 @@ public final class ServerProfiler {
         report.note(StructureLayouts.statsLine());
         report.note(StructureLayouts.costLine());
         report.note(StructureCaches.statsLine());
+        if (machinesTimed) {
+            machinesTimed = false;
+            extraLines.clear();
+            extraLines.addAll(Factories.profileFinished(server, wall, ticks));
+            extraLines.add("");
+            extraLines.addAll(EntityParts.stop(wall / 1e9, ticks));
+        }
         report.note(MobAi.enabled
                 ? String.format(java.util.Locale.ROOT, "far-mob AI throttle: on (from %d blocks), %.1f mob AI steps skipped per tick",
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
                 : "far-mob AI throttle: off");
+        report.note(ModFixes.statsLine(ticks));
+        report.note(SpikeRecorder.profileLine());
+        report.note(ChunkPrediction.statsLine());
+        report.note(FrameGuard.statsLine());
+        report.note(ChunkSaving.statsLine());
+        report.note(ChunkEdges.statsLine());
 
         List<String> top, all;
         var worldgen = WorldgenProfiler.stop(newChunks).lines(30);
@@ -448,6 +487,13 @@ public final class ServerProfiler {
             all = new ArrayList<>(report.lines(0));
             all.add("");
             all.addAll(report.detailLines(60));
+            if (!extraLines.isEmpty()) {
+                all.add("");
+                all.addAll(extraLines);
+                top.add(extraLines.get(0));
+                top.add("(machine and entity breakdown: see the full report)");
+                extraLines.clear();
+            }
             if (!worldgen.isEmpty()) {
                 all.add("");
                 all.addAll(worldgen);
@@ -470,6 +516,14 @@ public final class ServerProfiler {
         Path listeners = listenerReport;
         if (to != null && listeners != null)
             to.sendSuccess(() -> Component.literal("Listener flamegraph: " + FMLPaths.GAMEDIR.get().relativize(listeners) + " (open in a browser)"), false);
+    }
+
+    private static boolean machinesTimed;
+    private static final List<String> extraLines = new ArrayList<>();
+
+    /** Writes a one-file report into its own run folder; returns the file or null. */
+    static Path writeReport(String type, String name, String content) {
+        return write(newRunDir(type), List.of(content.split("\n", -1)), name);
     }
 
     private static Path newRunDir(String type) {

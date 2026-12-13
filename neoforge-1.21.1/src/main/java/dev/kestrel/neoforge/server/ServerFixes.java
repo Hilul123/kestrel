@@ -14,6 +14,9 @@ public final class ServerFixes {
     public static void register(IEventBus gameBus) {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
         SettingsGuard.register(gameBus);
+        Factories.register(gameBus);
+        SpikeRecorder.register(gameBus);
+        ChunkPrediction.register(gameBus);
         gameBus.addListener(net.neoforged.neoforge.event.server.ServerStoppedEvent.class, e -> {
             ModFixes.flushWrites();
             StructureCaches.clear();
@@ -26,11 +29,18 @@ public final class ServerFixes {
         StructureLayouts.reloadConfig();
         StructureCaches.reloadConfig();
         ModFixes.reloadConfig();
+        SpikeRecorder.reloadConfig();
+        ChunkPrediction.reloadConfig();
+        FrameGuard.reloadConfig();
+        ChunkSaving.reloadConfig();
+        ChunkEdges.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.on(KestrelConfig.ARS_SKY);
+            dev.kestrel.neoforge.jei.JeiBackgroundStart.enabled = KestrelConfig.on(KestrelConfig.JEI_BACKGROUND);
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);
             dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.on(KestrelConfig.MAHOU_ENTITIES);
             dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.on(KestrelConfig.MFFS_GLITCH);
+            dev.kestrel.neoforge.client.RenderFixes.kubejsHighlightIdle = KestrelConfig.on(KestrelConfig.KUBEJS_HIGHLIGHT);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }
@@ -41,6 +51,12 @@ public final class ServerFixes {
                 .requires(Access::any)
                 .then(SettingsGuard.configCommand())
                 .then(SettingsGuard.accessCommand())
+                .then(Commands.literal("factories").requires(Access::profiler)
+                        .executes(ctx -> Factories.start(ctx.getSource(), 120))
+                        .then(Commands.argument("seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(20, 900))
+                                .executes(ctx -> Factories.start(ctx.getSource(),
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "seconds"))))
+                        .then(Commands.literal("stop").executes(ctx -> Factories.stop(ctx.getSource()))))
                 .then(Commands.literal("power")
                         .executes(ctx -> {
                             ctx.getSource().sendSuccess(() -> Component.literal(powerStatus()), false);

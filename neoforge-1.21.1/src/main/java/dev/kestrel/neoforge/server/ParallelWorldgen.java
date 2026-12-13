@@ -30,7 +30,17 @@ public final class ParallelWorldgen {
      * Kestrel's own worker pool with lower priority, so generation never takes the cores the
      * server thread (and in singleplayer the client) needs. Size is fixed at first use.
      */
+    private static final Executor GUARDED = r -> poolService().execute(() -> {
+        FrameGuard.pauseIfNeeded();
+        r.run();
+    });
+
+    /** The pool, with the singleplayer frame guard in front of each task. */
     static Executor pool() {
+        return GUARDED;
+    }
+
+    private static ExecutorService poolService() {
         ExecutorService p = pool;
         if (p != null) return p;
         synchronized (ParallelWorldgen.class) {

@@ -74,3 +74,12 @@ core/        loader-independent core (no Minecraft dependency)
   pipeline/  hot-load pipeline and the GameBridge interface
   cli/       kestrel-inspect
 ```
+
+## Bundled Lithium
+
+The Kestrel jar contains [Lithium](https://github.com/CaffeineMC/lithium) by CaffeineMC (LGPL-3.0),
+unchanged, as a NeoForge jar-in-jar mod (`META-INF/jarjar/`). Lithium's own license file is inside
+that jar; its source code is at https://github.com/CaffeineMC/lithium. If a newer Lithium jar is in
+the mods folder, NeoForge loads that one instead. Kestrel's master switch does not turn Lithium off.
+Build without Lithium: `./gradlew build -Pkestrel.bundleLithium=false` (CI also uploads a
+`kestrel-neoforge-1.21.1-nolithium` artifact).

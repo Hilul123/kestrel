@@ -2,6 +2,7 @@ package dev.kestrel.neoforge.mixin.server;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.kestrel.neoforge.server.Factories;
 import dev.kestrel.neoforge.server.ServerProfiler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -19,15 +20,20 @@ public abstract class LevelTickMixin {
     @WrapOperation(method = "tickBlockEntities", require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V"))
     private void kestrel$timeBlockEntity(TickingBlockEntity ticker, Operation<Void> original) {
-        if (!ServerProfiler.timing()) {
+        boolean profile = ServerProfiler.timing(), machines = Factories.recording();
+        if (!profile && !machines) {
             original.call(ticker);
             return;
         }
-        ServerProfiler.blockEntityStart();
+        if (machines) Factories.tickStart((Level) (Object) this, ticker);
+        long started = machines ? System.nanoTime() : 0;
+        if (profile) ServerProfiler.blockEntityStart();
         try {
             original.call(ticker);
         } finally {
-            ServerProfiler.blockEntityEnd(ticker.getType());
+            if (profile) ServerProfiler.blockEntityEnd(ticker.getType());
+            if (machines) Factories.record((Level) (Object) this, ticker, System.nanoTime() - started);
+            if (machines) Factories.tickEnd();
         }
     }
 

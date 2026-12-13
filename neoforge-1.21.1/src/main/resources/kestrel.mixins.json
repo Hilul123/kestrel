@@ -7,11 +7,13 @@
   "client": [
     "jei.ListElementInfoMixin",
     "jei.ElementSearchMixin",
+    "jei.JeiStarterMixin",
     "client.ArsSkyTextureMixin",
     "client.ArsSkyBlockMixin",
     "client.ReliquifiedGoggleFogMixin",
     "client.MahouEntityListMixin",
     "client.MffsGlitchMixin",
+    "client.KubejsHighlightMixin",
     "client.RenderTargetWriteMixin",
     "client.AetherCapeStreamMixin",
     "client.ServerHealthMixin"
@@ -37,6 +39,25 @@
     "server.StructureTemplateLoadMixin",
     "server.TerrainHeightMixin",
     "server.HeliumFlamingoMixin",
-    "server.CosmeticArmorSaveMixin"
+    "server.RelicsLocateMixin",
+    "server.DraconicArmorTickMixin",
+    "server.UtilitarianPoiMixin",
+    "server.TwilightSpawnMixin",
+    "server.XycraftSystemMixin",
+    "server.SectionStorageAccessor",
+    "server.EagerSaveMixin",
+    "server.FluidEdgeMixin",
+    "server.SignalEdgeMixin",
+    "server.CosmeticArmorSaveMixin",
+    "server.LevelTickersAccessor",
+    "server.BlockChangeMixin",
+    "server.MobPartsMixin",
+    "server.LivingPartsMixin",
+    "server.EntityMiscPartsMixin",
+    "server.ItemMergePartsMixin",
+    "server.XpMergePartsMixin",
+    "server.PathSearchPartsMixin",
+    "server.GoalTimingMixin",
+    "server.MovePartsMixin"
   ]
 }
