@@ -40,6 +40,7 @@ public final class ServerFixes {
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);
             dev.kestrel.neoforge.client.RenderFixes.mahouEntities = KestrelConfig.on(KestrelConfig.MAHOU_ENTITIES);
             dev.kestrel.neoforge.client.RenderFixes.mffsGlitch = KestrelConfig.on(KestrelConfig.MFFS_GLITCH);
+            dev.kestrel.neoforge.client.RenderFixes.kubejsHighlightIdle = KestrelConfig.on(KestrelConfig.KUBEJS_HIGHLIGHT);
         } catch (IllegalStateException notLoaded) {
             // keep defaults
         }

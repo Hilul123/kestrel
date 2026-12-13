@@ -44,6 +44,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue GOGGLE_FOG;
     public static final ModConfigSpec.BooleanValue MAHOU_ENTITIES;
     public static final ModConfigSpec.BooleanValue MFFS_GLITCH;
+    public static final ModConfigSpec.BooleanValue KUBEJS_HIGHLIGHT;
     public static final ModConfigSpec.BooleanValue SERVER_INFO;
     public static final ModConfigSpec.IntValue FACTORY_RANGE;
     public static final ModConfigSpec.BooleanValue SERVER_INFO_OPS_ONLY;
@@ -183,6 +184,9 @@ public final class KestrelConfig {
                 .define("mahouEntityListPerFrame", true);
         MFFS_GLITCH = b.comment("MFFS: skip the full-screen projector glitch pass while nothing glitchy is on screen.")
                 .define("mffsGlitchOnlyWhenUsed", true);
+        KUBEJS_HIGHLIGHT = b.comment("KubeJS: skip its highlight buffer clears and full-screen depth copy every frame while nothing is",
+                        "highlighted. Looks the same.")
+                .define("kubejsHighlightOnlyWhenUsed", true);
         JEI_BACKGROUND = b.comment("EXPERIMENTAL: start JEI on a background thread after joining, so the game doesn't freeze for",
                         "the ~45 s JEI needs in ATM10. JEI appears when it's ready. If a mod's JEI plugin errors or JEI looks",
                         "wrong, turn this off again.")

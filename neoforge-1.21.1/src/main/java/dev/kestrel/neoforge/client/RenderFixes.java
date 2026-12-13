@@ -32,6 +32,68 @@ public final class RenderFixes {
         lastSkyBlockFrame = frame;
     }
 
+    // ---- KubeJS: highlight buffers ----
+    // KubeJS's highlight feature (outlines for highlighted blocks/entities/slots) clears four off-screen
+    // buffers and copies the whole depth buffer every frame, even when nothing is highlighted. Those buffers
+    // are only read when something was drawn into them. Kestrel skips the clears and the depth copy while
+    // nothing is highlighted and nothing was drawn last frame, so they stay as they were: already clear.
+
+    public static volatile boolean kubejsHighlightIdle = true;
+    public static long kubejsSkipped;
+    private static boolean kubejsSkippedSky;
+    private static boolean kubejsBroken;
+    private static java.lang.invoke.MethodHandle kjsWorld, kjsGui, kjsBlocks, kjsEntities, kjsAnything;
+
+    /** True = skip KubeJS's worldRender for this stage (only AFTER_SKY and AFTER_LEVEL, only when idle). */
+    public static boolean kubejsSkip(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+        var stage = event.getStage();
+        boolean sky = stage == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_SKY;
+        boolean last = stage == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL;
+        if (!sky && !last) return false;
+        if (!kubejsHighlightIdle || kubejsBroken) {
+            kubejsSkippedSky = false;
+            return false;
+        }
+        try {
+            if (kjsWorld == null) {
+                Class<?> hr = Class.forName("dev.latvian.mods.kubejs.client.highlight.HighlightRenderer");
+                Class<?> chain = Class.forName("dev.latvian.mods.kubejs.client.highlight.HighlightRenderer$ShaderChain");
+                var l = java.lang.invoke.MethodHandles.publicLookup();
+                kjsBlocks = l.unreflectGetter(hr.getField("highlightedBlocks"));
+                kjsEntities = l.unreflectGetter(hr.getField("highlightedEntities"));
+                kjsGui = l.unreflectGetter(hr.getField("guiChain"));
+                kjsAnything = l.unreflect(chain.getMethod("renderAnything"));
+                kjsWorld = l.unreflectGetter(hr.getField("worldChain"));
+                kjsInstanceField = hr.getField("INSTANCE");
+            }
+            Object r = kjsInstanceField.get(null);
+            Object world = kjsWorld.invoke(r), gui = kjsGui.invoke(r);
+            boolean idle = ((java.util.Map<?, ?>) kjsBlocks.invoke(r)).isEmpty()
+                    && ((java.util.Map<?, ?>) kjsEntities.invoke(r)).isEmpty()
+                    && !drewAnything(world) && !drewAnything(gui);
+            if (sky) {
+                kubejsSkippedSky = idle;
+            } else {
+                idle = idle && kubejsSkippedSky; // AFTER_LEVEL: only if this frame's clear was skipped too
+                kubejsSkippedSky = false;
+            }
+            if (idle) kubejsSkipped++;
+            return idle;
+        } catch (Throwable t) {
+            kubejsBroken = true;
+            dev.kestrel.neoforge.KestrelCommon.LOG.warn("Kestrel: KubeJS highlight fix switched itself off", t);
+            return false;
+        }
+    }
+
+    private static java.lang.reflect.Field kjsInstanceField;
+
+    private static boolean drewAnything(Object chain) throws Throwable {
+        if (chain == null) return false;
+        Object flag = kjsAnything.invoke(chain);
+        return flag instanceof org.apache.commons.lang3.mutable.MutableBoolean b && b.isTrue();
+    }
+
     // ---- frame counter (RenderFrameEvent.Pre) ----
     private static long renderFrame;
 

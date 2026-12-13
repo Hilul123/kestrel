@@ -25,6 +25,7 @@
   "kestrel.configuration.utilitarianMufflerLoadedChunksOnly": "Utilitarian: muffler search in loaded chunks only",
   "kestrel.configuration.jeiBackgroundStart": "JEI: load in the background after joining (experimental)",
   "kestrel.configuration.xycraftSkipIdleSystems": "XyCraft: skip idle machine systems",
+  "kestrel.configuration.kubejsHighlightOnlyWhenUsed": "KubeJS: highlight buffers only when used",
   "kestrel.configuration.twilightSpawnCache": "Twilight Forest: remember landmark-free chunks for spawning",
   "kestrel.configuration.cosmeticArmorBackgroundSave": "Cosmetic Armor: save in background",
   "kestrel.configuration.aetherCapeWithoutParallelStream": "Aether: cape check without parallel stream",

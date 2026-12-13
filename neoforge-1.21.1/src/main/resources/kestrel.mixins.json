@@ -13,6 +13,7 @@
     "client.ReliquifiedGoggleFogMixin",
     "client.MahouEntityListMixin",
     "client.MffsGlitchMixin",
+    "client.KubejsHighlightMixin",
     "client.RenderTargetWriteMixin",
     "client.AetherCapeStreamMixin",
     "client.ServerHealthMixin"
