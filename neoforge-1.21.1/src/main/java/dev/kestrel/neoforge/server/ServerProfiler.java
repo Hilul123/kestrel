@@ -177,6 +177,7 @@ public final class ServerProfiler {
     public static void blockEntityEnd(String type) {
         long own = pop();
         if (own < 0) return;
+        if (type == null) type = "?";
         Stat stat = blockEntityTypes.computeIfAbsent(type, t -> {
             int colon = t.indexOf(':');
             return new Stat(colon > 0 ? t.substring(0, colon) : "minecraft");

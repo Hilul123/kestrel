@@ -156,6 +156,9 @@ public final class SpikeRecorder {
     // ---------------------------------------------------------------- analysis
 
     private static Map<String, String> moduleToMod;
+    /** Mods whose frames sit inside other code (performance/library mods): never blamed as the cause. */
+    private static final Set<String> NOT_OWNERS = Set.of("minecraft", "neoforge", "kestrel", "lithium", "ferritecore",
+            "modernfix", "owo", "fancymenu", "camol", "additionalentityattributes", "mixinextras", "architectury", "balm", "framework");
 
     private static String modOf(StackTraceElement e) {
         String module = e.getModuleName();
@@ -172,7 +175,7 @@ public final class SpikeRecorder {
             moduleToMod = m;
         }
         String mod = moduleToMod.get(module);
-        if (mod == null || mod.equals("minecraft") || mod.equals("neoforge") || mod.equals("kestrel")) return null;
+        if (mod == null || NOT_OWNERS.contains(mod)) return null;
         return mod;
     }
 

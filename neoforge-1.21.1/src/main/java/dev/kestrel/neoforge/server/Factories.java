@@ -105,8 +105,10 @@ public final class Factories {
     private static long currentPos;
 
     public static void tickStart(Level level, TickingBlockEntity ticker) {
+        BlockPos pos = ticker.getPos();
+        if (pos == null) return; // some mods' tickers (and removed ones) report no position
         currentLevel = level;
-        currentPos = ticker.getPos().asLong();
+        currentPos = pos.asLong();
     }
 
     public static void tickEnd() {
@@ -116,9 +118,11 @@ public final class Factories {
     public static void record(Level level, TickingBlockEntity ticker, long nanos) {
         if (!(level instanceof ServerLevel server)) return;
         BlockPos pos = ticker.getPos();
+        if (pos == null) return; // some mods' tickers (and removed ones) report no position
         if (!server.shouldTickBlocksAt(pos)) return; // loaded but not ticking (edge of view distance): its tick does nothing
         boolean far = unattended(server, pos.getX() >> 4, pos.getZ() >> 4);
-        TypeStat s = types.computeIfAbsent(ticker.getType(), k -> new TypeStat());
+        String type = ticker.getType();
+        TypeStat s = types.computeIfAbsent(type == null ? "?" : type, k -> new TypeStat());
         if (far) {
             s.nanosFar += nanos;
             s.callsFar++;
@@ -318,7 +322,7 @@ public final class Factories {
             for (TickingBlockEntity t : new ArrayList<>(((LevelTickersAccessor) level).kestrel$blockEntityTickers())) {
                 if (t.isRemoved()) continue;
                 BlockPos p = t.getPos();
-                if (!level.shouldTickBlocksAt(p)) continue; // loaded but not ticking
+                if (p == null || !level.shouldTickBlocksAt(p)) continue; // loaded but not ticking
                 if (unattended(level, p.getX() >> 4, p.getZ() >> 4)) seeds.add(p.asLong());
             }
             LongOpenHashSet visited = new LongOpenHashSet();
