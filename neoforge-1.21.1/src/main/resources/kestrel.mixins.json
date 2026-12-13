@@ -42,6 +42,8 @@
     "server.UtilitarianPoiMixin",
     "server.SectionStorageAccessor",
     "server.EagerSaveMixin",
+    "server.FluidEdgeMixin",
+    "server.SignalEdgeMixin",
     "server.CosmeticArmorSaveMixin",
     "server.LevelTickersAccessor",
     "server.BlockChangeMixin",

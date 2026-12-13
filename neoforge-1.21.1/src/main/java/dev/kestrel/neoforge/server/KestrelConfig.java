@@ -11,6 +11,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue SPIKES;
     public static final ModConfigSpec.BooleanValue PREDICT;
     public static final ModConfigSpec.BooleanValue SAVE_BUDGET;
+    public static final ModConfigSpec.BooleanValue EDGE_GUARD;
     public static final ModConfigSpec.IntValue SAVE_BUDGET_MS;
     public static final ModConfigSpec.BooleanValue FRAME_GUARD;
     public static final ModConfigSpec.IntValue PREDICT_SECONDS;
@@ -134,6 +135,9 @@ public final class KestrelConfig {
                         "can take several ms, which makes lag spikes. Kestrel limits that step to a time budget per tick;",
                         "the other chunks are saved a bit later (later tick, unload or autosave). Nothing is lost.")
                 .define("budgetEarlyChunkSaves", true);
+        EDGE_GUARD = b.comment("Water/lava next to a chunk that isn't ready yet retries a moment later, and comparator updates",
+                        "don't load neighbouring chunks, instead of the server stopping until that chunk is ready.")
+                .define("chunkEdgeGuard", true);
         SAVE_BUDGET_MS = b.comment("Time budget per tick for early chunk saves (ms).")
                 .defineInRange("earlySaveBudgetMs", 3, 1, 50);
         PREDICT_SECONDS = b.comment("How many seconds ahead to look.")

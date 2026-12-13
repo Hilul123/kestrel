@@ -50,6 +50,7 @@
   "kestrel.configuration.secondsAhead": "Seconds ahead",
   "kestrel.configuration.frameGuard": "Frame guard (singleplayer)",
   "kestrel.configuration.budgetEarlyChunkSaves": "Time budget for early chunk saves",
+  "kestrel.configuration.chunkEdgeGuard": "Don't wait for neighbouring chunks (fluids, comparators)",
   "kestrel.configuration.earlySaveBudgetMs": "Early save budget per tick (ms)",
   "kestrel.configuration.maxWaiting": "Max predicted chunks waiting",
   "kestrel.configuration.minSpeed": "Min speed (blocks per tick)",
