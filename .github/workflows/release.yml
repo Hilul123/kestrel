@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          ./gradlew build -Pkestrel.version="$v" --stacktrace
+          ./gradlew :neoforge-1.21.1:jar -Pkestrel.version="$v" -Pkestrel.bundleLithium=false --stacktrace
+      - name: Collect files
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          cp neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-"$v".jar dist/
+          cp neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-"$v"-nolithium.jar dist/
+          cp core/build/distributions/*.zip dist/ || true
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -la dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Kestrel ${GITHUB_REF_NAME}" --notes-file "$notes"
