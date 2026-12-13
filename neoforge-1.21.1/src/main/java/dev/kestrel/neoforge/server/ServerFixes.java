@@ -31,6 +31,7 @@ public final class ServerFixes {
         ModFixes.reloadConfig();
         SpikeRecorder.reloadConfig();
         ChunkPrediction.reloadConfig();
+        FrameGuard.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.on(KestrelConfig.ARS_SKY);
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);

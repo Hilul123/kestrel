@@ -88,7 +88,7 @@ public final class ChunkPrediction {
             h[slot + 1] = p.getZ();
             h[HIST * 2] = Math.min(HIST, h[HIST * 2] + 1);
         }
-        if (now % 5 != 0) return;
+        if (now % 5 != 0 || FrameGuard.guarded()) return;
         prune(server, now);
         int budget = maxPending - pendingCount();
         if (budget <= 0) return;

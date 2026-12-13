@@ -10,6 +10,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue MASTER;
     public static final ModConfigSpec.BooleanValue SPIKES;
     public static final ModConfigSpec.BooleanValue PREDICT;
+    public static final ModConfigSpec.BooleanValue FRAME_GUARD;
     public static final ModConfigSpec.IntValue PREDICT_SECONDS;
     public static final ModConfigSpec.IntValue PREDICT_MAX_PENDING;
     public static final ModConfigSpec.DoubleValue PREDICT_MIN_SPEED;
@@ -120,6 +121,9 @@ public final class KestrelConfig {
                         "will come into view a few seconds ahead. Those chunks only load (like border chunks); nothing in them",
                         "ticks until the player is really near, so the game runs the same, chunks are just ready sooner.")
                 .define("predictChunks", true);
+        FRAME_GUARD = b.comment("Singleplayer: when frames suddenly get much slower than usual, world generation and predictive",
+                        "loading hold back for a moment so the game stays smooth; they catch up right after.")
+                .define("frameGuard", true);
         PREDICT_SECONDS = b.comment("How many seconds ahead to look.")
                 .defineInRange("secondsAhead", 4, 1, 10);
         PREDICT_MAX_PENDING = b.comment("At most this many predicted chunks waiting to load at once, so they never crowd out",

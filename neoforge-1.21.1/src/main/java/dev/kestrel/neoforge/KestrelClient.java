@@ -52,6 +52,10 @@ final class KestrelClient {
         }
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.RenderFrameEvent.Pre.class,
                 e -> dev.kestrel.neoforge.client.RenderFixes.newFrame());
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.RenderFrameEvent.Post.class, e -> {
+            if (net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer()) dev.kestrel.neoforge.server.FrameGuard.frame();
+            else dev.kestrel.neoforge.server.FrameGuard.reset();
+        });
         Path mods = FMLPaths.MODSDIR.get();
         Path cache = FMLPaths.GAMEDIR.get().resolve(".kestrel").resolve("nested");
         KestrelClient client = new KestrelClient(cache);
