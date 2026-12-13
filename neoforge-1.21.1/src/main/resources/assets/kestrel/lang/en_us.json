@@ -43,6 +43,17 @@
   "kestrel.configuration.general": "General",
   "kestrel.configuration.general.button": "Open",
   "kestrel.configuration.factories": "Factories (machines far from players)",
+  "kestrel.configuration.prediction": "Predictive chunk loading",
+  "kestrel.configuration.prediction.button": "Open",
+  "kestrel.configuration.predictChunks": "Load chunks ahead of fast players",
+  "kestrel.configuration.secondsAhead": "Seconds ahead",
+  "kestrel.configuration.maxWaiting": "Max predicted chunks waiting",
+  "kestrel.configuration.minSpeed": "Min speed (blocks per tick)",
+  "kestrel.configuration.spikes": "Lag spike recorder",
+  "kestrel.configuration.spikes.button": "Open",
+  "kestrel.configuration.recordSpikes": "Record lag spikes",
+  "kestrel.configuration.thresholdMs": "Spike threshold (ms)",
+  "kestrel.configuration.sampleEveryMs": "Sample every (ms)",
   "kestrel.configuration.factories.button": "Open",
   "kestrel.configuration.range": "Range in chunks (0 = simulation distance)"
 }

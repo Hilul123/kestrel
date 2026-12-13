@@ -137,7 +137,7 @@ public final class ServerProfiler {
         }
     }
 
-    private static long[] gcTotals() {
+    static long[] gcTotals() {
         long count = 0, millis = 0;
         for (var gc : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
             // ZGC "... Cycles" and G1 "Concurrent GC" run beside the game: only count what stops it.
@@ -346,6 +346,7 @@ public final class ServerProfiler {
         StructureLayouts.resetStats();
         StructureCaches.resetStats();
         ModFixes.resetStats();
+        ChunkPrediction.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         machinesTimed = !chunksOnly;
@@ -446,6 +447,8 @@ public final class ServerProfiler {
                         MobAi.distance, (double) MobAi.skipped / Math.max(1, ticks))
                 : "far-mob AI throttle: off");
         report.note(ModFixes.statsLine(ticks));
+        report.note(SpikeRecorder.profileLine());
+        report.note(ChunkPrediction.statsLine());
 
         List<String> top, all;
         var worldgen = WorldgenProfiler.stop(newChunks).lines(30);

@@ -15,6 +15,8 @@ public final class ServerFixes {
         gameBus.addListener(RegisterCommandsEvent.class, e -> registerCommand(e.getDispatcher()));
         SettingsGuard.register(gameBus);
         Factories.register(gameBus);
+        SpikeRecorder.register(gameBus);
+        ChunkPrediction.register(gameBus);
         gameBus.addListener(net.neoforged.neoforge.event.server.ServerStoppedEvent.class, e -> {
             ModFixes.flushWrites();
             StructureCaches.clear();
@@ -27,6 +29,8 @@ public final class ServerFixes {
         StructureLayouts.reloadConfig();
         StructureCaches.reloadConfig();
         ModFixes.reloadConfig();
+        SpikeRecorder.reloadConfig();
+        ChunkPrediction.reloadConfig();
         try {
             dev.kestrel.neoforge.client.RenderFixes.arsSky = KestrelConfig.on(KestrelConfig.ARS_SKY);
             dev.kestrel.neoforge.client.RenderFixes.goggleFog = KestrelConfig.on(KestrelConfig.GOGGLE_FOG);

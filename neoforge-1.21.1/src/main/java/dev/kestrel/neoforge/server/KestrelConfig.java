@@ -8,6 +8,13 @@ public final class KestrelConfig {
 
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue MASTER;
+    public static final ModConfigSpec.BooleanValue SPIKES;
+    public static final ModConfigSpec.BooleanValue PREDICT;
+    public static final ModConfigSpec.IntValue PREDICT_SECONDS;
+    public static final ModConfigSpec.IntValue PREDICT_MAX_PENDING;
+    public static final ModConfigSpec.DoubleValue PREDICT_MIN_SPEED;
+    public static final ModConfigSpec.IntValue SPIKE_MS;
+    public static final ModConfigSpec.IntValue SPIKE_SAMPLE_MS;
     public static final ModConfigSpec.BooleanValue AI_THROTTLE;
     public static final ModConfigSpec.IntValue AI_DISTANCE;
     public static final ModConfigSpec.BooleanValue PARALLEL_WORLDGEN;
@@ -107,6 +114,28 @@ public final class KestrelConfig {
                         "ticking because a chunk loader keeps them loaded). 0 = the server's simulation distance.",
                         "Used by the machine numbers in /kestrel profile and by /kestrel factories (measuring only, nothing is skipped).")
                 .defineInRange("range", 0, 0, 64);
+        b.pop();
+        b.push("prediction");
+        PREDICT = b.comment("Predictive chunk loading: for players moving fast (flying, elytra, riding), load the chunks that",
+                        "will come into view a few seconds ahead. Those chunks only load (like border chunks); nothing in them",
+                        "ticks until the player is really near, so the game runs the same, chunks are just ready sooner.")
+                .define("predictChunks", true);
+        PREDICT_SECONDS = b.comment("How many seconds ahead to look.")
+                .defineInRange("secondsAhead", 4, 1, 10);
+        PREDICT_MAX_PENDING = b.comment("At most this many predicted chunks waiting to load at once, so they never crowd out",
+                        "the chunks a player needs right now.")
+                .defineInRange("maxWaiting", 16, 1, 256);
+        PREDICT_MIN_SPEED = b.comment("Only for players faster than this (blocks per tick; sprinting is about 0.28, flying 0.55).")
+                .defineInRange("minSpeed", 0.35, 0.05, 10.0);
+        b.pop();
+        b.push("spikes");
+        SPIKES = b.comment("Lag spike recorder: when a server tick runs long, Kestrel looks at what the server thread is doing",
+                        "every few ms and keeps that for /kestrel spikes. Normal ticks cost nothing measurable.")
+                .define("recordSpikes", true);
+        SPIKE_MS = b.comment("A tick slower than this (ms) counts as a spike. Sampling starts at half of it.")
+                .defineInRange("thresholdMs", 50, 10, 2000);
+        SPIKE_SAMPLE_MS = b.comment("How often (ms) the server thread is sampled during a slow tick.")
+                .defineInRange("sampleEveryMs", 2, 1, 50);
         b.pop();
         b.push("serverInfo");
         SERVER_INFO = b.comment("Players with Kestrel can see this server's CPU, cores, memory, TPS and settings in their",
