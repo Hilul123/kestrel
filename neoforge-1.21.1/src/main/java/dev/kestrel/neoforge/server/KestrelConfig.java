@@ -35,6 +35,7 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue RELICS_LOOKUP;
     public static final ModConfigSpec.BooleanValue DRACONIC_MOBS;
     public static final ModConfigSpec.BooleanValue UTILITARIAN_POI;
+    public static final ModConfigSpec.BooleanValue TF_SPAWN_CACHE;
     public static final ModConfigSpec.BooleanValue COSMETIC_ASYNC_SAVE;
     public static final ModConfigSpec.BooleanValue AETHER_CAPE;
     public static final ModConfigSpec.BooleanValue ARS_SKY;
@@ -110,6 +111,9 @@ public final class KestrelConfig {
         UTILITARIAN_POI = b.comment("Utilitarian: the sound muffler search (every sound) skips chunks that aren't loaded instead of",
                         "reading them from disk on the server thread. Those chunks are far from every player.")
                 .define("utilitarianMufflerLoadedChunksOnly", true);
+        TF_SPAWN_CACHE = b.comment("Twilight Forest: remember per chunk whether it has a TF landmark, so the spawn check (thousands of",
+                        "times per second) doesn't look up the chunk's structures each time. Same spawns as before.")
+                .define("twilightSpawnCache", true);
         COSMETIC_ASYNC_SAVE = b.comment("Cosmetic Armor Reworked: write player files in the background instead of on the server thread",
                         "(each save forces a disk sync, ~100 ms on autosave). Pending writes finish before loading and on shutdown.")
                 .define("cosmeticArmorBackgroundSave", true);

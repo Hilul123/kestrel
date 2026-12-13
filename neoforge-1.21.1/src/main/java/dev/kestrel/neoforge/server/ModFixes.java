@@ -175,11 +175,49 @@ public final class ModFixes {
         return true;
     }
 
+    // ---- Twilight Forest: "which mobs may spawn here" (PotentialSpawns, thousands of calls per second) ----
+    // TF looks up the structures of the chunk on every call, only to find that almost no chunk has a TF
+    // landmark. Which structures a loaded chunk has never changes, so Kestrel remembers per chunk whether it
+    // has one; chunks without one answer at once (same result as TF's), chunks with one go through TF as before.
+
+    public static volatile boolean tfSpawnCache = true;
+    public static long tfCacheHits, tfCacheMisses;
+    private static final java.util.Map<net.minecraft.world.level.StructureManager, it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap>
+            TF_NO_LANDMARK = new java.util.WeakHashMap<>();
+    private static Class<?> tfControlled;
+    private static boolean tfBroken;
+
+    /** True = this chunk has no TF landmark, so TF's answer is "no special list" (null). Server thread only. */
+    public static boolean tfNoLandmark(net.minecraft.world.level.StructureManager structures, net.minecraft.core.BlockPos pos) {
+        if (!tfSpawnCache || tfBroken || structures == null) return false;
+        var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread()) return false;
+        try {
+            if (tfControlled == null) tfControlled = Class.forName("twilightforest.world.components.structures.util.ControlledSpawns");
+            var map = TF_NO_LANDMARK.computeIfAbsent(structures, k -> new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap());
+            if (map.size() > 65536) map.clear();
+            long key = net.minecraft.world.level.ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
+            if (map.containsKey(key)) {
+                tfCacheHits++;
+                return map.get(key);
+            }
+            tfCacheMisses++;
+            boolean none = structures.startsForStructure(new net.minecraft.world.level.ChunkPos(pos), s -> tfControlled.isInstance(s)).isEmpty();
+            map.put(key, none);
+            return none;
+        } catch (Throwable t) {
+            tfBroken = true;
+            KestrelCommon.LOG.warn("Kestrel: Twilight Forest spawn cache switched itself off", t);
+            return false;
+        }
+    }
+
     // ---- counters for /kestrel profile (server thread only) ----
     private static long relicsWalks, relicsCached, draconicSkipped, draconicRun;
 
     static void resetStats() {
         relicsWalks = relicsCached = draconicSkipped = draconicRun = poiSkipped = 0;
+        tfCacheHits = tfCacheMisses = 0;
     }
 
     static String statsLine(long ticks) {
@@ -188,7 +226,9 @@ public final class ModFixes {
                 "mod fixes: relics lookups %.1f walked / %.1f from this tick's list per tick (%s); draconic mob refresh %.1f skipped / %.1f run per tick (%s)%s",
                 relicsWalks / t, relicsCached / t, relicsLookupPerTick ? "on" : "off",
                 draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "")
-                + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads avoided %d", poiSkipped);
+                + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads avoided %d", poiSkipped)
+                + String.format(java.util.Locale.ROOT, "; twilight forest spawn checks %.0f/s answered from cache, %.0f/s looked up (%s)",
+                tfCacheHits / t * 20, tfCacheMisses / t * 20, tfSpawnCache && !tfBroken ? "on" : "off");
     }
 
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----
@@ -235,6 +275,7 @@ public final class ModFixes {
             relicsLookupPerTick = KestrelConfig.on(KestrelConfig.RELICS_LOOKUP);
             draconicMobRefresh = KestrelConfig.on(KestrelConfig.DRACONIC_MOBS);
             utilitarianLoadedOnly = KestrelConfig.on(KestrelConfig.UTILITARIAN_POI);
+            tfSpawnCache = KestrelConfig.on(KestrelConfig.TF_SPAWN_CACHE);
             cosmeticAsyncSave = KestrelConfig.on(KestrelConfig.COSMETIC_ASYNC_SAVE);
             aetherSequentialCape = KestrelConfig.on(KestrelConfig.AETHER_CAPE);
         } catch (IllegalStateException notLoaded) {
