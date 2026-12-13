@@ -349,6 +349,7 @@ public final class ServerProfiler {
         ModFixes.resetStats();
         ChunkPrediction.resetStats();
         FrameGuard.resetStats();
+        ChunkSaving.resetStats();
         listenerTree = chunksOnly ? null : new dev.kestrel.core.profile.CallTree("server thread");
         undo = chunksOnly ? null : BusTimer.wrap(net.neoforged.neoforge.common.NeoForge.EVENT_BUS, serverThread, ServerProfiler::eventMeter, listenerTree);
         machinesTimed = !chunksOnly;
@@ -452,6 +453,7 @@ public final class ServerProfiler {
         report.note(SpikeRecorder.profileLine());
         report.note(ChunkPrediction.statsLine());
         report.note(FrameGuard.statsLine());
+        report.note(ChunkSaving.statsLine());
 
         List<String> top, all;
         var worldgen = WorldgenProfiler.stop(newChunks).lines(30);

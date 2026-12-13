@@ -49,6 +49,8 @@
   "kestrel.configuration.predictChunks": "Load chunks ahead of fast players",
   "kestrel.configuration.secondsAhead": "Seconds ahead",
   "kestrel.configuration.frameGuard": "Frame guard (singleplayer)",
+  "kestrel.configuration.budgetEarlyChunkSaves": "Time budget for early chunk saves",
+  "kestrel.configuration.earlySaveBudgetMs": "Early save budget per tick (ms)",
   "kestrel.configuration.maxWaiting": "Max predicted chunks waiting",
   "kestrel.configuration.minSpeed": "Min speed (blocks per tick)",
   "kestrel.configuration.spikes": "Lag spike recorder",

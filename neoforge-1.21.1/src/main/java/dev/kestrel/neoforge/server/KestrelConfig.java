@@ -10,6 +10,8 @@ public final class KestrelConfig {
     public static final ModConfigSpec.BooleanValue MASTER;
     public static final ModConfigSpec.BooleanValue SPIKES;
     public static final ModConfigSpec.BooleanValue PREDICT;
+    public static final ModConfigSpec.BooleanValue SAVE_BUDGET;
+    public static final ModConfigSpec.IntValue SAVE_BUDGET_MS;
     public static final ModConfigSpec.BooleanValue FRAME_GUARD;
     public static final ModConfigSpec.IntValue PREDICT_SECONDS;
     public static final ModConfigSpec.IntValue PREDICT_MAX_PENDING;
@@ -128,6 +130,12 @@ public final class KestrelConfig {
         FRAME_GUARD = b.comment("Singleplayer: when frames suddenly get much slower than usual, world generation and predictive",
                         "loading hold back for a moment so the game stays smooth; they catch up right after.")
                 .define("frameGuard", true);
+        SAVE_BUDGET = b.comment("Vanilla saves up to 20 changed chunks per tick early (before they unload). In big packs one chunk",
+                        "can take several ms, which makes lag spikes. Kestrel limits that step to a time budget per tick;",
+                        "the other chunks are saved a bit later (later tick, unload or autosave). Nothing is lost.")
+                .define("budgetEarlyChunkSaves", true);
+        SAVE_BUDGET_MS = b.comment("Time budget per tick for early chunk saves (ms).")
+                .defineInRange("earlySaveBudgetMs", 3, 1, 50);
         PREDICT_SECONDS = b.comment("How many seconds ahead to look.")
                 .defineInRange("secondsAhead", 4, 1, 10);
         PREDICT_MAX_PENDING = b.comment("At most this many predicted chunks waiting to load at once, so they never crowd out",

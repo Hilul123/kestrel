@@ -40,6 +40,7 @@
     "server.RelicsLocateMixin",
     "server.DraconicArmorTickMixin",
     "server.UtilitarianPoiMixin",
+    "server.EagerSaveMixin",
     "server.CosmeticArmorSaveMixin",
     "server.LevelTickersAccessor",
     "server.BlockChangeMixin",
