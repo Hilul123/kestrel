@@ -39,6 +39,7 @@
     "server.HeliumFlamingoMixin",
     "server.RelicsLocateMixin",
     "server.DraconicArmorTickMixin",
+    "server.UtilitarianPoiMixin",
     "server.CosmeticArmorSaveMixin",
     "server.LevelTickersAccessor",
     "server.BlockChangeMixin",

@@ -159,11 +159,27 @@ public final class ModFixes {
         }
     }
 
+    // ---- Utilitarian: sound muffler search ----
+    // For every sound it looks for a muffler within a few blocks and loads point-of-interest data from disk
+    // (on the server thread) for any chunk in that box that isn't loaded. Those chunks are at the edge of the
+    // loaded area, far from every player, so nobody could hear the sound anyway. Kestrel skips them.
+
+    public static volatile boolean utilitarianLoadedOnly = true;
+    static long poiSkipped;
+
+    public static boolean skipUnloadedPoi(ServerLevel level, long section) {
+        if (!utilitarianLoadedOnly || level == null) return false;
+        int x = net.minecraft.core.SectionPos.x(section), z = net.minecraft.core.SectionPos.z(section);
+        if (level.getChunkSource().hasChunk(x, z)) return false;
+        poiSkipped++;
+        return true;
+    }
+
     // ---- counters for /kestrel profile (server thread only) ----
     private static long relicsWalks, relicsCached, draconicSkipped, draconicRun;
 
     static void resetStats() {
-        relicsWalks = relicsCached = draconicSkipped = draconicRun = 0;
+        relicsWalks = relicsCached = draconicSkipped = draconicRun = poiSkipped = 0;
     }
 
     static String statsLine(long ticks) {
@@ -171,7 +187,8 @@ public final class ModFixes {
         return String.format(java.util.Locale.ROOT,
                 "mod fixes: relics lookups %.1f walked / %.1f from this tick's list per tick (%s); draconic mob refresh %.1f skipped / %.1f run per tick (%s)%s",
                 relicsWalks / t, relicsCached / t, relicsLookupPerTick ? "on" : "off",
-                draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "");
+                draconicSkipped / t, draconicRun / t, draconicMobRefresh ? "on" : "off", deBroken ? " DRACONIC FIX SWITCHED ITSELF OFF" : "")
+                + String.format(java.util.Locale.ROOT, "; utilitarian muffler disk reads skipped %d", poiSkipped);
     }
 
     // ---- Aether: cape check through a parallel stream (client, every player model lookup) ----
@@ -217,6 +234,7 @@ public final class ModFixes {
             flamingoSlots = KestrelConfig.on(KestrelConfig.FLAMINGO_SLOTS);
             relicsLookupPerTick = KestrelConfig.on(KestrelConfig.RELICS_LOOKUP);
             draconicMobRefresh = KestrelConfig.on(KestrelConfig.DRACONIC_MOBS);
+            utilitarianLoadedOnly = KestrelConfig.on(KestrelConfig.UTILITARIAN_POI);
             cosmeticAsyncSave = KestrelConfig.on(KestrelConfig.COSMETIC_ASYNC_SAVE);
             aetherSequentialCape = KestrelConfig.on(KestrelConfig.AETHER_CAPE);
         } catch (IllegalStateException notLoaded) {
