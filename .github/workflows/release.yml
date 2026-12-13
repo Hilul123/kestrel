@@ -1,8 +1,11 @@
 name: Release
 
+# Runs when a v* tag is pushed, or when a release-v* branch is pushed (it then creates the tag itself).
 on:
   push:
     tags: ['v*']
+    branches: ['release-v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,14 +20,18 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Work out the version
+        run: |
+          tag="${GITHUB_REF_NAME#release-}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           ./gradlew build -Pkestrel.version="$v" --stacktrace
           ./gradlew :neoforge-1.21.1:jar -Pkestrel.version="$v" -Pkestrel.bundleLithium=false --stacktrace
       - name: Collect files
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           mkdir dist
           cp neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-"$v".jar dist/
           cp neoforge-1.21.1/build/libs/kestrel-neoforge-1.21.1-"$v"-nolithium.jar dist/
@@ -35,6 +42,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          notes=".github/release-notes/${TAG}.md"
           [ -f "$notes" ] || notes=/dev/null
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Kestrel ${GITHUB_REF_NAME}" --notes-file "$notes"
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Kestrel ${TAG}" --notes-file "$notes"
